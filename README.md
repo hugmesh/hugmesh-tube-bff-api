@@ -381,7 +381,10 @@ control surfaces they plug into:
   `tube_download_job` work-queue through the `ROLE_TUBE_WORKER` claim/report endpoints.
   The queue, claim/report and storage budgets are ✅ shipped here. 🚧 The worker script,
   its tests and the runner image Dockerfile are in [`downloader/`](downloader/). The
-  CronJob manifest in `hugmesh-generator` and publishing the image are still to do.
+  GitLab pipeline publishes that image as `$CI_REGISTRY_IMAGE/downloader`
+  (`build:downloader-image`). In the cluster, hugmesh-actions'
+  `TubeDownloadDispatchAction` starts it from a suspended CronJob template in
+  `hugmesh-generator`; all of it ships dark.
 - ✅ elsewhere: **tube-media Nginx serving sidecar + `be-gateway /tube/content/**` route**
   that verifies the HMAC-signed URLs this BFF issues, through an `auth_request` to
   `/bff/tube/media/verify`. The sidecar is a container in the tube pod
