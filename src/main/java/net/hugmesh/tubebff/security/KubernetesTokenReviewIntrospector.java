@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -47,6 +48,10 @@ import reactor.core.scheduler.Schedulers;
  * <p>The only authority this can ever produce is {@code ROLE_TUBE_WORKER}: no human role,
  * no {@code DOMAIN_*} tenant scope.
  */
+@SuppressFBWarnings(value = "EI_EXPOSE_REP2",
+        justification = "WebClient is immutable and thread-safe once built (its builder is the only "
+                + "mutable form); holding the caller's instance is the intended use, a copy would "
+                + "be the same object.")
 public final class KubernetesTokenReviewIntrospector implements ReactiveOpaqueTokenIntrospector {
 
     /** The one authority a reviewed worker token is given. */

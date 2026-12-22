@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import org.springframework.beans.factory.annotation.Value;
@@ -89,6 +90,9 @@ public class TubeWorkerSecurityConfig {
      * @throws Exception when the CA bundle cannot be read
      */
     @Bean
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
+            justification = "The CA bundle and token paths come from this service's own deployment "
+                    + "configuration (app.tube.worker.k8s.*), read once at startup, never from a request.")
     KubernetesTokenReviewIntrospector kubernetesTokenReviewIntrospector(
             @Value("${app.tube.worker.k8s.api-server:https://kubernetes.default.svc}") String apiServer,
             @Value("${app.tube.worker.k8s.ca-file:/var/run/secrets/kubernetes.io/serviceaccount/ca.crt}") String caFile,
