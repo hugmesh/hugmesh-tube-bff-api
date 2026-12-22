@@ -242,8 +242,14 @@ flowchart TB
 - **USER** — `ROLE_TUBE` + a `use` grant (default-deny): connect Google, sync
   subscriptions, enqueue and list owner-scoped downloads, and obtain owner-scoped signed
   media URLs (✅).
-- **`ROLE_TUBE_WORKER`** — a non-human service/mTLS principal (the future yt-dlp CronJob)
-  that may claim and report download jobs ONLY. It sits outside the human role hierarchy.
+- **`ROLE_TUBE_WORKER`** — a non-human principal (the yt-dlp CronJob) that may claim and
+  report download jobs ONLY. It sits outside the human role hierarchy. Its login is a
+  Kubernetes service-account token (`TubeWorkerSecurityConfig`): with
+  `TUBE_WORKER_K8S_ENABLED=true`, `/bff/tube/internal/**` accepts only a projected token with
+  audience `hugmesh-tube-worker` that the cluster's TokenReview API confirms belongs to an
+  allowed service account (default `system:serviceaccount:hugmesh-tube:tube-downloader`), and
+  no Casdoor token reaches it. Off (the default), the path stays on the Casdoor chain, where
+  no role grants it. The BFF's own service account needs `system:auth-delegator`.
 
 ## Schema (Liquibase changelogs on `main`)
 
