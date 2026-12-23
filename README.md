@@ -197,6 +197,9 @@ sidecar calls inside the pod.
   This role belongs to a service/mTLS principal (the future yt-dlp CronJob). It sits
   outside the human role hierarchy: no USER, MOD, ADMIN or SUPERADMIN can reach these
   endpoints.
+- `GET /bff/tube/admin/storage-budget` — list the caller's brand's budget and usage rows,
+  ordered by user, with the brand's default budget for users who have no row yet
+  (ADMIN | SUPERADMIN, own-brand; a SUPERADMIN is pinned to the default domain)
 - `POST /bff/tube/admin/storage-budget` — set a user's storage budget cap (ADMIN | SUPERADMIN,
   own-brand; a SUPERADMIN is pinned to the default domain on this endpoint)
 
@@ -246,7 +249,7 @@ flowchart TB
 - **ADMIN (own brand)** — `TUBE_GOVERN`: grant/timeout/ban/restore may-use and set storage
   budgets (✅). The wider quota / retention / allow-deny-users / cadence admin surface is
   🔭 planned (see [Roadmap](#roadmap--not-yet-in-this-repo)). Only the storage-budget
-  `POST` is shipped today.
+  list (`GET`) and set (`POST`) are shipped today.
 - **MOD** — a tube moderator (MOD ∩ TUBE) holds and lifts one video at a time through
   `/bff/tube/mod/media/**` (✅). The moderation ledger and the `tube.*` action types live in
   mod-bff, which calls this surface.
@@ -420,8 +423,8 @@ control surfaces they plug into:
   pass this BFF's `TUBE_GOOGLE_*` settings (see Known Gaps).
 - 🚧 **mod-bff tube moderation surface** — the per-video hold endpoint is here (✅, #9);
   mod-bff wires its `tube.hide` action and ledger row to it.
-- 🔭 **Wider admin surface** — quota / retention / allow-deny-users / cadence governance.
-  Only the storage-budget `POST` is shipped today.
+- 🔭 **Wider admin surface** — quota / retention / allow-deny-users / cadence governance
+  (#10). Only the storage-budget list (`GET`) and set (`POST`) are shipped today.
 - 🚧 **Notifications EXTERNAL channels** (platform-wide, in-flight) — Matrix DM / Akkoma
   feed / phpBB / email adapters on top of the in-app notifications MVP. The tube service
   would emit account/infra events through that subsystem.
@@ -453,10 +456,9 @@ but that lives in a separate component:
   reads the generator's names. The blank defaults fail closed, so in a cluster built from
   that manifest the Google connect endpoints error until the manifest is fixed.
 - **Admin governance is grant/timeout/ban/restore + storage-budget only.**
-  `TubeStorageBudgetController` (`src/main/java/net/hugmesh/tubebff/download/TubeStorageBudgetController.java:39-80`)
-  exposes only a `POST` to set a user's budget. There is no `GET` to read per-user
-  budgets or usage in bulk, and no quota/retention/cadence admin endpoint exists anywhere
-  under `download/` or `access/` (the wider admin surface referenced above).
+  `TubeStorageBudgetController` lists a brand's budgets and usage (`GET`) and sets one
+  user's budget (`POST`). No quota/retention/cadence admin endpoint exists anywhere under
+  `download/` or `access/` (the wider admin surface referenced above, #10).
 - **`DownloadJob.contentPath`** (`src/main/java/net/hugmesh/tubebff/download/DownloadJob.java:65`)
   is stamped by the worker's `report` call and stored. Nothing in this repo resolves or
   serves that path; only the (external) tube-media sidecar consumes it.

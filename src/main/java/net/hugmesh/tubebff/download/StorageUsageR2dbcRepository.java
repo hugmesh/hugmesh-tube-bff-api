@@ -4,6 +4,7 @@ import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.r2dbc.repository.R2dbcRepository;
 import org.springframework.data.repository.query.Param;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
@@ -81,6 +82,20 @@ public interface StorageUsageR2dbcRepository extends R2dbcRepository<StorageUsag
     @Query(SET_BUDGET)
     Mono<Long> setBudget(@Param("budget") long budget, @Param("dom") String dom,
                          @Param("user") String user);
+
+    String FIND_ALL_IN_DOMAIN =
+            "SELECT * FROM tube_storage_usage WHERE domain = :dom ORDER BY user_subject";
+
+    /**
+     * Every accounting row of one brand, ordered by owner subject. The admin read surface
+     * (hugmesh-tube-bff-api#10) lists a brand's budgets and usage with it; a user with no
+     * row yet has never downloaded and is on the default budget.
+     *
+     * @param dom the brand (never null/blank, already defaulted by the service layer)
+     * @return a {@code Flux} of that brand's rows, possibly empty
+     */
+    @Query(FIND_ALL_IN_DOMAIN)
+    Flux<StorageUsage> findAllInDomain(@Param("dom") String dom);
 
     // ── read: WHERE user_subject [AND domain] -> first ──────────────────────────────
     Mono<StorageUsage> findFirstByUserSubject(String userSubject);
