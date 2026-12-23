@@ -19,6 +19,9 @@
     "name" : "Tube Google Connect",
     "description" : "Connect/callback/disconnect a user's Google (youtube.readonly) account. Gated by the tube_access use overlay (TubeAccessGuard) + owner-scope (server-derived subject+brand, fail-closed). The refresh token is AES-256-GCM-encrypted at rest and NEVER returned."
   }, {
+    "name" : "Tube Media Hold (moderator)",
+    "description" : "A tube moderator (MOD and TUBE) or SUPERADMIN holds or lifts one video; a held video is signed and served for no one, its owner included. Own brand only, SUPERADMIN any brand."
+  }, {
     "name" : "Tube Downloads",
     "description" : "The user's download work-queue: list own jobs + enqueue from subscriptions. Default-deny use (TubeAccessGuard) enforced first; owner + brand are server-derived from the JWT (no cross-user/cross-brand access)."
   }, {
@@ -94,6 +97,164 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/SyncResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bff/tube/mod/media/lift" : {
+      "post" : {
+        "tags" : [ "Tube Media Hold (moderator)" ],
+        "summary" : "Lift the hold on one video. Tube moderator (MOD and TUBE) or SUPERADMIN; own brand only. 404 when no hold is in force.",
+        "operationId" : "liftMediaHold",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HoldRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The lifted hold",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Path is not /<domain>/<owner>/...",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a tube moderator, or another brand's video",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No hold is in force on that video",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Unexpected server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bff/tube/mod/media/hold" : {
+      "post" : {
+        "tags" : [ "Tube Media Hold (moderator)" ],
+        "summary" : "Hold one video: it is signed and served for no one, the owner included, until lifted. Tube moderator (MOD and TUBE) or SUPERADMIN; own brand only. 201 when placed, 200 when already held.",
+        "operationId" : "holdMedia",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HoldRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "A hold was already in force",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "The hold was placed",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Path is not /<domain>/<owner>/...",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a tube moderator, another brand's video, or the moderator's own video",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Unexpected server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
                 }
               }
             }
@@ -828,7 +989,7 @@
     "/bff/tube/media/verify" : {
       "get" : {
         "tags" : [ "Tube Media Signing" ],
-        "summary" : "Verify a signed media URL for the tube-media nginx sidecar's auth_request. PUBLIC — no JWT (the HMAC signature is the credential). 200 if the signature is valid AND unexpired for (sub, domain, path, exp); 403 (empty body) otherwise. Fail-closed and non-leaking on any missing/malformed parameter.",
+        "summary" : "Verify a signed media URL for the tube-media nginx sidecar's auth_request. PUBLIC — no JWT (the HMAC signature is the credential). 200 if the signature is valid AND unexpired for (sub, domain, path, exp) AND no moderator holds the video; 403 (empty body) otherwise. Fail-closed and non-leaking on any missing/malformed parameter.",
         "operationId" : "verifyMediaUrl",
         "parameters" : [ {
           "name" : "path",
@@ -918,7 +1079,7 @@
             }
           },
           "403" : {
-            "description" : "No tube_access use grant, active ban, or path owner != caller",
+            "description" : "No tube_access use grant, active ban, path owner != caller, or the video is held by a moderator",
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -1220,6 +1381,59 @@
           "synced" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "HoldRequest" : {
+        "required" : [ "path" ],
+        "type" : "object",
+        "properties" : {
+          "path" : {
+            "maxLength" : 1024,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 1024,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "Hold" : {
+        "type" : "object",
+        "properties" : {
+          "domain" : {
+            "type" : "string"
+          },
+          "ownerSubject" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "heldBySubject" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "liftedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "liftedBySubject" : {
+            "type" : "string"
+          },
+          "liftReason" : {
+            "type" : "string"
           }
         }
       },

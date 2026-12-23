@@ -178,7 +178,17 @@ sidecar calls inside the pod.
   `auth_request` target. It carries NO JWT; the HMAC signature minted by `/sign` is the
   sole credential. Fail-closed and non-leaking: `200` only for a valid, unexpired
   signature over the exact `(sub, domain, path, exp)` tuple, `403` (empty body) for every
-  other case
+  other case. A held video (below) is `403` on both `/sign` and `/verify`, so a URL signed
+  before the hold stops working too
+
+**Moderator hold** — `media/TubeMediaModController` (hugmesh-tube-bff-api#9)
+- `POST /bff/tube/mod/media/hold` · `POST /bff/tube/mod/media/lift` — body
+  `{"path": "/<domain>/<owner>/...", "reason": "..."}`. A tube moderator (MOD and TUBE) or
+  SUPERADMIN; a moderator acts only on their own brand's videos and never on their own.
+  A held video is signed and served for no one, its owner included, until it is lifted;
+  the owner's other videos and tube access are untouched. Hold is idempotent (`201` when
+  placed, `200` when already held); lift is `404` when nothing is held. mod-bff's
+  `tube.hide` action calls these with the moderator's forwarded bearer
 
 **Downloads + budgets** — `download/TubeDownloadController`, `download/TubeDownloadWorkerController`, `download/TubeStorageBudgetController`
 - `GET /bff/tube/downloads` · `POST /bff/tube/downloads` — authenticated + a live `use`
@@ -237,8 +247,9 @@ flowchart TB
   budgets (✅). The wider quota / retention / allow-deny-users / cadence admin surface is
   🔭 planned (see [Roadmap](#roadmap--not-yet-in-this-repo)). Only the storage-budget
   `POST` is shipped today.
-- **MOD** — 🔭 moderation lives in mod-bff (`tube.*` ModActionType, later PR) via the
-  derived `ROLE_TUBE_MOD` (MOD ∩ TUBE). Not in this repo.
+- **MOD** — a tube moderator (MOD ∩ TUBE) holds and lifts one video at a time through
+  `/bff/tube/mod/media/**` (✅). The moderation ledger and the `tube.*` action types live in
+  mod-bff, which calls this surface.
 - **USER** — `ROLE_TUBE` + a `use` grant (default-deny): connect Google, sync
   subscriptions, enqueue and list owner-scoped downloads, and obtain owner-scoped signed
   media URLs (✅).
@@ -279,6 +290,10 @@ grant-and-queue-only. The list below mirrors the comment block in
   (`(gen_random_uuid())::text`, with `pgcrypto` installed defensively). Inserts omit `id`
   and read it back via `RETURNING id` (adopts the mod-bff #36 / admin-bff #133 pattern;
   commit `3cb3c68`).
+- **010 `tube-media-hold`** — `tube_media_hold`: a moderator's hold on one video
+  (`media_path`, `owner_subject`, who held it and why; `active → lifted`, never deleted).
+  Partial UNIQUE `(domain, media_path) WHERE state='active'` keeps one active hold per
+  video and is the index the media gate reads on each sign and verify (#9).
 
 ## CI
 
@@ -403,9 +418,8 @@ control surfaces they plug into:
   `manifests/tube` exist: DEFAULT-OFF, build-time gate, GPU-pinned x86. Not built: the
   per-domain superadmin enable with a GPU-node check. The deployment also does not yet
   pass this BFF's `TUBE_GOOGLE_*` settings (see Known Gaps).
-- 🔭 **mod-bff tube moderation surface** — `tube.*` ModActionType + the derived
-  `ROLE_TUBE_MOD` (MOD ∩ TUBE). It lands in mod-bff, not here. mod-bff `main` has no tube
-  code today.
+- 🚧 **mod-bff tube moderation surface** — the per-video hold endpoint is here (✅, #9);
+  mod-bff wires its `tube.hide` action and ledger row to it.
 - 🔭 **Wider admin surface** — quota / retention / allow-deny-users / cadence governance.
   Only the storage-budget `POST` is shipped today.
 - 🚧 **Notifications EXTERNAL channels** (platform-wide, in-flight) — Matrix DM / Akkoma

@@ -110,7 +110,7 @@ class ControllerCrossBrandAuthzSliceTest extends MultiIssuerControllerSliceSuppo
                         TubeAccess.TYPE_USE, TubeAccess.STATE_ACTIVE, "admin", "enable",
                         Instant.now(), null, null)));
         TubeAccessGuard useGate = new TubeAccessGuard(accessRepo, new PrincipalDomain(registry));
-        mediaController = new TubeMediaController(new TubeMediaTokenService(MEDIA_KEY), useGate);
+        mediaController = new TubeMediaController(new TubeMediaTokenService(MEDIA_KEY), useGate, noHolds());
 
         // TubeStorageBudgetController: a REAL PrincipalDomain (so the brand is derived
         // SERVER-SIDE from the validated issuer) + a mocked service to capture the domain.
@@ -354,5 +354,14 @@ class ControllerCrossBrandAuthzSliceTest extends MultiIssuerControllerSliceSuppo
                 .bodyValue("{\"userSubject\":\"bob\",\"budgetBytes\":5000}")
                 .exchange()
                 .expectStatus().isUnauthorized();
+    }
+
+    /** No video is held: the moderator hold (#9) has its own tests in TubeMediaControllerTest. */
+    private static net.hugmesh.tubebff.media.TubeMediaHoldService noHolds() {
+        net.hugmesh.tubebff.media.TubeMediaHoldService holds =
+                org.mockito.Mockito.mock(net.hugmesh.tubebff.media.TubeMediaHoldService.class);
+        org.mockito.Mockito.when(holds.isHeld(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(reactor.core.publisher.Mono.just(false));
+        return holds;
     }
 }
