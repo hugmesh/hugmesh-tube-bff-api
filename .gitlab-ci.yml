@@ -99,6 +99,26 @@ build:image:
     - docker push "$CI_REGISTRY_IMAGE:$TAG"
     - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG"
 
+# The download worker's image (downloader/Dockerfile: tube_worker.py + yt-dlp), pushed
+# beside this service's image as $CI_REGISTRY_IMAGE/downloader. hugmesh-generator's
+# manifests/tube/downloader-cronjob.yaml runs it (hugmesh-tube-bff-api#7). It holds no
+# credential: the worker reads a projected service-account token at run time.
+build:downloader-image:
+  stage: build
+  tags: [hugmesh-x86, privileged]
+  needs: [test:downloader]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - export TAG="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
+    - |
+      docker build --pull \
+        -t "$CI_REGISTRY_IMAGE/downloader:$TAG" -t "$CI_REGISTRY_IMAGE/downloader:$CI_COMMIT_REF_SLUG" downloader/
+    - docker push "$CI_REGISTRY_IMAGE/downloader:$TAG"
+    - docker push "$CI_REGISTRY_IMAGE/downloader:$CI_COMMIT_REF_SLUG"
+
 # ── pentest stage — OWASP SCA + authenticated ZAP DAST ───────────────────────
 # Thin jobs that extend the centralized hidden jobs from the included generator
 # template. allow_failure: true keeps findings NON-blocking for now (report-and-

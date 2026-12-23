@@ -86,6 +86,21 @@ springdoc:
 app:
   tube:
     default-budget-bytes: "${TUBE_DEFAULT_BUDGET_BYTES:10737418240}"
+    # The download worker's login (TubeWorkerSecurityConfig): a Kubernetes service-account
+    # token checked with the cluster's TokenReview API. DARK by default; while off,
+    # /bff/tube/internal/** stays on the Casdoor chain, where no role grants it.
+    worker:
+      k8s:
+        enabled: "${TUBE_WORKER_K8S_ENABLED:false}"
+        api-server: "${TUBE_WORKER_K8S_API_SERVER:https://kubernetes.default.svc}"
+        ca-file: "${TUBE_WORKER_K8S_CA_FILE:/var/run/secrets/kubernetes.io/serviceaccount/ca.crt}"
+        # This BFF's OWN token, used to call TokenReview (read on every call; it rotates).
+        own-token-file: "${TUBE_WORKER_K8S_OWN_TOKEN_FILE:/var/run/secrets/kubernetes.io/serviceaccount/token}"
+        # The audience the worker's projected token must carry.
+        audience: "${TUBE_WORKER_K8S_AUDIENCE:hugmesh-tube-worker}"
+        # Comma-separated system:serviceaccount:<namespace>:<name> list.
+        allowed-subjects: "${TUBE_WORKER_K8S_ALLOWED_SUBJECTS:system:serviceaccount:hugmesh-tube:tube-downloader}"
+        timeout-ms: "${TUBE_WORKER_K8S_TIMEOUT_MS:5000}"
 
 management:
   endpoints:
