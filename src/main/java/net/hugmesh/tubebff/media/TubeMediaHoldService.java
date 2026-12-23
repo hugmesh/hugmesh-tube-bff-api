@@ -46,17 +46,18 @@ public class TubeMediaHoldService {
      * @return the hold in force
      */
     public Mono<HoldResult> hold(String path, String reason, Authentication auth) {
-        return Mono.defer(() -> {
-            Target t = target(path, auth);
-            if (t.owner.equals(actor(auth))) {
-                return Mono.error(ApiException.forbidden("a moderator may not hold their own video"));
-            }
-            return repo.insertIfAbsent(t.domain, t.owner, path, actor(auth), reason)
-                    .flatMap(inserted -> repo.findActive(t.domain, path)
-                            .map(h -> new HoldResult(h, inserted > 0)))
-                    .doOnNext(r -> log.info("[tube-hold] HOLD domain={} path={} by={} new={}",
-                            t.domain, path, actor(auth), r.created()));
-        });
+        return Mono.defer(() -> placeHold(target(path, auth), path, reason, actor(auth)));
+    }
+
+    private Mono<HoldResult> placeHold(Target t, String path, String reason, String actor) {
+        if (t.owner.equals(actor)) {
+            return Mono.error(ApiException.forbidden("a moderator may not hold their own video"));
+        }
+        return repo.insertIfAbsent(t.domain, t.owner, path, actor, reason)
+                .flatMap(inserted -> repo.findActive(t.domain, path)
+                        .map(h -> new HoldResult(h, inserted > 0)))
+                .doOnNext(r -> log.info("[tube-hold] HOLD domain={} path={} by={} new={}",
+                        t.domain, path, actor, r.created()));
     }
 
     /**
@@ -65,17 +66,17 @@ public class TubeMediaHoldService {
      * @return the lifted row; {@code 404} when no hold was in force
      */
     public Mono<TubeMediaHold> lift(String path, String reason, Authentication auth) {
-        return Mono.defer(() -> {
-            Target t = target(path, auth);
-            return repo.findActive(t.domain, path)
-                    .switchIfEmpty(Mono.error(ApiException.notFound("no hold is in force on that video")))
-                    .flatMap(active -> repo.liftActive(t.domain, path, actor(auth), reason)
-                            .flatMap(n -> n > 0
-                                    ? repo.findById(active.id())
-                                    : Mono.error(ApiException.notFound("no hold is in force on that video"))))
-                    .doOnNext(h -> log.info("[tube-hold] LIFT domain={} path={} by={}",
-                            t.domain, path, actor(auth)));
-        });
+        return Mono.defer(() -> liftHold(target(path, auth), path, reason, actor(auth)));
+    }
+
+    private Mono<TubeMediaHold> liftHold(Target t, String path, String reason, String actor) {
+        return repo.findActive(t.domain, path)
+                .switchIfEmpty(Mono.error(ApiException.notFound("no hold is in force on that video")))
+                .flatMap(active -> repo.liftActive(t.domain, path, actor, reason)
+                        .flatMap(n -> n > 0
+                                ? repo.findById(active.id())
+                                : Mono.error(ApiException.notFound("no hold is in force on that video"))))
+                .doOnNext(h -> log.info("[tube-hold] LIFT domain={} path={} by={}", t.domain, path, actor));
     }
 
     /**
