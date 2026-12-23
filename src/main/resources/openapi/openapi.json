@@ -395,6 +395,53 @@
       }
     },
     "/bff/tube/admin/storage-budget" : {
+      "get" : {
+        "tags" : [ "Tube Storage Budget (admin)" ],
+        "summary" : "List the storage budgets and usage of the caller's brand. ADMIN/SUPERADMIN, own-brand (brand server-derived).",
+        "operationId" : "listStorageBudgets",
+        "responses" : {
+          "200" : {
+            "description" : "The brand's budget and usage rows",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UsageList"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UsageList"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Caller lacks ROLE_ADMIN or ROLE_SUPERADMIN",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UsageList"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Unexpected server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UsageList"
+                }
+              }
+            }
+          }
+        }
+      },
       "post" : {
         "tags" : [ "Tube Storage Budget (admin)" ],
         "summary" : "Set a target user's download storage budget (bytes). ADMIN/SUPERADMIN, own-brand (brand server-derived).",
@@ -1529,6 +1576,24 @@
         "properties" : {
           "authorizeUrl" : {
             "type" : "string"
+          }
+        }
+      },
+      "UsageList" : {
+        "type" : "object",
+        "properties" : {
+          "domain" : {
+            "type" : "string"
+          },
+          "defaultBudgetBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "usages" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Usage"
+            }
           }
         }
       }

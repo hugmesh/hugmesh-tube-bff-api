@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,7 +19,8 @@ import net.hugmesh.commons.security.DomainRegistry;
 import net.hugmesh.tubebff.security.PrincipalDomain;
 
 /**
- * The ADMIN storage-budget surface — set a user's download storage budget cap. Mounted
+ * The ADMIN storage-budget surface — list a brand's budgets and usage, and set a user's
+ * download storage budget cap. Mounted
  * under {@code /bff/tube/admin/**}, which {@link net.hugmesh.tubebff.config.SecurityConfig}
  * gates to {@code ADMIN | SUPERADMIN} (with the role-hierarchy edge), so the path gate is
  * ADMIN end-to-end AND the method-level {@link #TUBE_BUDGET} @PreAuthorize re-checks
@@ -77,6 +79,31 @@ public class TubeStorageBudgetController {
         String domain = adminBrand(auth);
         return usage.setBudget(body.userSubject(), domain, body.budgetBytes())
                 .map(TubeDownloadDto.Usage::of);
+    }
+
+    /**
+     * List every storage budget and usage row of the acting admin's brand, ordered by user.
+     * The brand is derived server-side exactly as for {@link #setBudget}: a scoped ADMIN sees
+     * only their own brand; a SUPERADMIN sees the platform default domain.
+     *
+     * @param auth the acting admin's authentication
+     * @return a {@code Mono} emitting the brand's {@link TubeDownloadDto.UsageList}
+     */
+    @Operation(operationId = "listStorageBudgets",
+            summary = "List the storage budgets and usage of the caller's brand. "
+            + "ADMIN/SUPERADMIN, own-brand (brand server-derived).")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "The brand's budget and usage rows"),
+        @ApiResponse(responseCode = "401", description = "Missing or invalid JWT"),
+        @ApiResponse(responseCode = "403", description = "Caller lacks ROLE_ADMIN or ROLE_SUPERADMIN"),
+        @ApiResponse(responseCode = "500", description = "Unexpected server error")
+    })
+    @PreAuthorize(TUBE_BUDGET)
+    @GetMapping
+    public Mono<TubeDownloadDto.UsageList> listBudgets(Authentication auth) {
+        String domain = adminBrand(auth);
+        return usage.listForDomain(domain).map(TubeDownloadDto.Usage::of).collectList()
+                .map(rows -> new TubeDownloadDto.UsageList(domain, usage.defaultBudgetBytes(), rows));
     }
 
     /** The acting admin's brand, derived SERVER-SIDE from the validated issuer. A scoped

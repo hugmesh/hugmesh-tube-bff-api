@@ -10,6 +10,7 @@ import org.springframework.test.context.ActiveProfiles;
 import net.hugmesh.commons.testsupport.PostgresTestSupport;
 import net.hugmesh.tubebff.support.PostgresSliceTestConfig;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -129,6 +130,47 @@ class StorageUsageServiceTest extends PostgresTestSupport {
 
             assertThat(usage.isFull(u, "brX").block()).isTrue();
             assertThat(usage.isFull(u, "brY").block()).isFalse();   // brandY untouched
+        }
+
+        /** The admin list (hugmesh-tube-bff-api#10) reads one brand only: rows written for
+         *  another brand, even for the same subject, never appear in it. The brands are
+         *  unique to this test, so rows other tests leave behind cannot match. */
+        @Test
+        void listForDomain_returnsOnlyThatBrandsRows_orderedBySubject() {
+            String brandA = "list-a-" + SEQ.incrementAndGet();
+            String brandB = "list-b-" + SEQ.incrementAndGet();
+            String zed = "z-" + user("list");
+            String amy = "a-" + user("list");
+            usage.addUsage(zed, brandA, 30L).block();
+            usage.setBudget(amy, brandA, 4000L).block();
+            usage.addUsage(zed, brandB, 999L).block();   // same subject, other brand
+
+            List<StorageUsage> a = usage.listForDomain(brandA).collectList().block();
+            assertThat(a).extracting(StorageUsage::userSubject).containsExactly(amy, zed);
+            assertThat(a).extracting(StorageUsage::domain).containsOnly(brandA);
+            assertThat(a.get(0).budgetBytes()).isEqualTo(4000L);
+            assertThat(a.get(1).usedBytes()).isEqualTo(30L);
+
+            List<StorageUsage> b = usage.listForDomain(brandB).collectList().block();
+            assertThat(b).extracting(StorageUsage::userSubject).containsExactly(zed);
+            assertThat(b.get(0).usedBytes()).isEqualTo(999L);
+        }
+
+        /** An unscoped domain is pinned to the platform default brand, never read as "all
+         *  brands". */
+        @Test
+        void listForDomain_unscoped_readsTheDefaultBrandOnly() {
+            String dflt = net.hugmesh.commons.security.DomainRegistry.DEFAULT_DOMAIN;
+            String other = "list-c-" + SEQ.incrementAndGet();
+            String inDefault = user("list-default");
+            String inOther = user("list-other");
+            usage.addUsage(inDefault, dflt, 1L).block();
+            usage.addUsage(inOther, other, 1L).block();
+
+            List<StorageUsage> rows = usage.listForDomain(null).collectList().block();
+            assertThat(rows).extracting(StorageUsage::domain).containsOnly(dflt);
+            assertThat(rows).extracting(StorageUsage::userSubject)
+                    .contains(inDefault).doesNotContain(inOther);
         }
     }
 }
