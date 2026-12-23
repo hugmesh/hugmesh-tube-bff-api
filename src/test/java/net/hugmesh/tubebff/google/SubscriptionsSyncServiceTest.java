@@ -73,8 +73,7 @@ class SubscriptionsSyncServiceTest extends PostgresTestSupport {
 
     /** Seed a live Google link for the owner with a real ciphertext refresh token. */
     private void seedLink(String domain, String subject) {
-        links.insert(domain, subject, "g-sub", "u@example.com",
-                cipher.encrypt("refresh-token-xyz"), "v1",
+        links.insert(domain, subject, cipher.encrypt("refresh-token-xyz"), "v1",
                 "https://www.googleapis.com/auth/youtube.readonly").block();
     }
 

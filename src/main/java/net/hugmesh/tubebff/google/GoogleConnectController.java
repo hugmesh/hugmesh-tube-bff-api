@@ -76,7 +76,7 @@ public class GoogleConnectController {
 
     /**
      * Returns the current user's Google connection status — display-safe metadata only
-     * (email, scopes, connected-at, reauth flag). The refresh token is never included.
+     * (scopes, connected-at, reauth flag). The refresh token is never included.
      *
      * @param auth the authenticated principal
      * @return a {@code Mono} emitting the {@link TubeGoogleDto.ConnectStatus}; {@code
@@ -99,7 +99,7 @@ public class GoogleConnectController {
                 .flatMap(o -> links.findLive(o.domain(), o.subject())
                         .map(TubeGoogleDto.ConnectStatus::of)
                         .defaultIfEmpty(new TubeGoogleDto.ConnectStatus(
-                                false, null, null, null, false)));
+                                false, null, null, false)));
     }
 
     /**
@@ -187,6 +187,6 @@ public class GoogleConnectController {
         return useGate.assertCanUse(auth)
                 .then(Mono.defer(() -> connect.disconnect(auth)))   // gated
                 .thenReturn(ResponseEntity.ok(new TubeGoogleDto.ConnectStatus(
-                        false, null, null, null, false)));
+                        false, null, null, false)));
     }
 }

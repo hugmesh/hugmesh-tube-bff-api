@@ -146,8 +146,7 @@ public class GoogleConnectService {
         String scopes = tok.scopes() == null ? SCOPE : tok.scopes();
         // A fresh connect supersedes any prior live link (re-consent): soft-revoke then insert.
         return links.softRevoke(o.domain(), o.subject())
-                .then(links.insert(o.domain(), o.subject(), tok.googleSub(), tok.googleEmail(),
-                        ciphertext, DEK_ID, scopes))
+                .then(links.insert(o.domain(), o.subject(), ciphertext, DEK_ID, scopes))
                 .doOnNext(l -> log.info("[tube-google] connected link for {} in {} (id={})",
                         o.subject(), o.domain(), l.id()));
     }

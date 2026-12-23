@@ -13,14 +13,14 @@ import java.util.List;
  *
  * <p>The refresh token NEVER crosses this boundary. No DTO here carries the refresh token,
  * its ciphertext, the DEK, or any decrypted secret — the connect status exposes only
- * display-safe metadata ({@code googleEmail}, {@code connectedAt}, {@code reauthRequired});
+ * display-safe metadata ({@code connectedAt}, {@code scopes}, {@code reauthRequired});
  * the crown jewel stays server-side as AES-256-GCM ciphertext in {@code tube_google_link}.
  *
  * <h2>Nested types</h2>
  *
  * <pre>
  *   AuthorizeUrl     — { "authorizeUrl": "..." }  (the Google consent URL)
- *   ConnectStatus    — display-safe connection status (connected/email/scopes/reauth)
+ *   ConnectStatus    — display-safe connection status (connected/scopes/reauth)
  *   Subscription     — one subscribed channel (channelId/title/thumbnail/syncedAt)
  *   SubscriptionList — { "subscriptions": [...] }
  *   SyncResult       — { "synced": N }  (channels UPSERTed)
@@ -45,8 +45,8 @@ public final class TubeGoogleDto {
      * token, its ciphertext, the DEK, and any other secret.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record ConnectStatus(boolean connected, String googleEmail, String scopes,
-                                Instant connectedAt, boolean reauthRequired) {
+    public record ConnectStatus(boolean connected, String scopes, Instant connectedAt,
+                                boolean reauthRequired) {
 
         /**
          * Project a {@link TubeGoogleLink} to its display-safe wire shape.
@@ -56,8 +56,8 @@ public final class TubeGoogleDto {
          *         has not been soft-revoked
          */
         public static ConnectStatus of(TubeGoogleLink link) {
-            return new ConnectStatus(link.isLive(), link.googleEmail(), link.scopes(),
-                    link.connectedAt(), link.reauthRequired());
+            return new ConnectStatus(link.isLive(), link.scopes(), link.connectedAt(),
+                    link.reauthRequired());
         }
     }
 

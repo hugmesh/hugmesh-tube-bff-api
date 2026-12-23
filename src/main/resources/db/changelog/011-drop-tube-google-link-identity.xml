@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <!--
+      Drop tube_google_link.google_sub and google_email (hugmesh-tube-bff-api#12).
+
+      Tube's Google connect asks only for youtube.readonly, the minimum scope. Google sends
+      an account id and email only when the request also asks for openid/email, which would
+      show every user a wider consent screen. The decision on #12 was to keep the minimum
+      scope, so nothing can ever fill these two columns: every row ever written has both
+      NULL. Nothing keys, joins, de-dups or authorizes on either column (see 005), so
+      dropping them loses no data and changes no behaviour.
+
+      Rollback re-adds both columns as NULLable with no data, which is exactly what they
+      held before this changeSet.
+    -->
+
+    <changeSet id="011-drop-tube-google-link-identity" author="hugmesh">
+        <comment>Drop the never-populated google_sub / google_email columns (#12).</comment>
+        <dropColumn tableName="tube_google_link" columnName="google_email"/>
+        <dropColumn tableName="tube_google_link" columnName="google_sub"/>
+        <rollback>
+            <addColumn tableName="tube_google_link">
+                <column name="google_sub" type="varchar(255)"/>
+                <column name="google_email" type="varchar(320)"/>
+            </addColumn>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>
