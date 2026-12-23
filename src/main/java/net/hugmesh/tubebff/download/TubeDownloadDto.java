@@ -142,5 +142,17 @@ public final class TubeDownloadDto {
      * {@code defaultBudgetBytes}.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record UsageList(String domain, long defaultBudgetBytes, List<Usage> usages) {}
+    public record UsageList(String domain, long defaultBudgetBytes, List<Usage> usages) {
+
+        /** Defensive, unmodifiable copy on the way in; null stays null (never turned into an NPE). */
+        public UsageList {
+            usages = usages == null ? null : Collections.unmodifiableList(new ArrayList<>(usages));
+        }
+
+        /** Unmodifiable view; the record never hands out its backing list. */
+        @Override
+        public List<Usage> usages() {
+            return usages == null ? null : Collections.unmodifiableList(usages);
+        }
+    }
 }

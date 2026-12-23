@@ -61,6 +61,7 @@ public class NativeHintsConfig {
                     .registerType(TubeDownloadDto.ReportRequest.class, dtoCategories())
                     .registerType(TubeDownloadDto.BudgetRequest.class, dtoCategories())
                     .registerType(TubeDownloadDto.Usage.class, dtoCategories())
+                    .registerType(TubeDownloadDto.UsageList.class, dtoCategories())
                     .registerType(DownloadJob.class, dtoCategories())
                     .registerType(StorageUsage.class, dtoCategories())
                     .registerType(TubeSubscription.class, dtoCategories());
