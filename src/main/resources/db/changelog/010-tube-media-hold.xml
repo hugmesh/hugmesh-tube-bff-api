@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <!--
+      tube_media_hold: a moderator's hold on ONE video (hugmesh-tube-bff-api#9). Tube videos
+      are owner-private, so a moderator's "hide" is a hold that stops that one file from
+      being signed or served for anyone, the owner included, until a moderator lifts it.
+      The owner's other videos and their tube access are untouched.
+
+        - media_path is the exact /<domain>/<owner>/... path that /bff/tube/media/sign
+          signs and /bff/tube/media/verify checks.
+        - state active -> lifted; a row is never deleted (it is the audit trail), and a
+          re-hold after a lift is a NEW row.
+        - partial UNIQUE (domain, media_path) WHERE state='active': at most one active hold
+          per video, so a second hold is a no-op.
+    -->
+
+    <changeSet id="010-tube-media-hold" author="hugmesh">
+        <comment>tube_media_hold: a moderator's per-video hold (desired state + audit).</comment>
+        <createTable tableName="tube_media_hold">
+            <column name="id" type="varchar(64)" defaultValueComputed="(gen_random_uuid())::text">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <!-- The brand the video belongs to: always the path's own first segment, written
+                 by the service, so the column has NO 'default' default. A hold is keyed to
+                 the exact path; re-stamping its domain apart from media_path at a
+                 multi-brand cut-over (changelog 009) would split the two, so this table is
+                 deliberately not among 009's re-stamp targets. -->
+            <column name="domain" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- The video's owner: the path's second segment. -->
+            <column name="owner_subject" type="varchar(400)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="media_path" type="varchar(1024)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="varchar(16)" defaultValue="active">
+                <constraints nullable="false"/>
+            </column>
+            <column name="held_by_subject" type="varchar(400)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reason" type="varchar(1024)"/>
+            <column name="created_at" type="timestamp with time zone" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="lifted_at" type="timestamp with time zone"/>
+            <column name="lifted_by_subject" type="varchar(400)"/>
+            <column name="lift_reason" type="varchar(1024)"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="010-tube-media-hold-state-check" author="hugmesh">
+        <comment>CHECK: state is one of the two lifecycle values the service writes.</comment>
+        <sql>
+            ALTER TABLE tube_media_hold
+                ADD CONSTRAINT ck_tube_media_hold_state
+                CHECK (state IN ('active', 'lifted'))
+        </sql>
+        <rollback>ALTER TABLE tube_media_hold DROP CONSTRAINT ck_tube_media_hold_state</rollback>
+    </changeSet>
+
+    <changeSet id="010-tube-media-hold-active-unique" author="hugmesh">
+        <preConditions onFail="MARK_RAN" onError="MARK_RAN">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <comment>Partial UNIQUE: at most one ACTIVE hold per (domain, media_path). It is also
+                 the index the media gate's per-request lookup reads.</comment>
+        <sql>
+            CREATE UNIQUE INDEX uq_tube_media_hold_active
+                ON tube_media_hold (domain, media_path)
+                WHERE state = 'active'
+        </sql>
+        <rollback>DROP INDEX uq_tube_media_hold_active</rollback>
+    </changeSet>
+</databaseChangeLog>

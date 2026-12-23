@@ -82,6 +82,10 @@ class TubeMediaControllerTest {
      *  it to DENY. */
     @MockitoBean TubeAccessGuard useGate;
 
+    /** The moderator hold (hugmesh-tube-bff-api#9) — mocked; defaulted to "not held" in
+     *  {@link #allowUseByDefault()}, and pinned to held in the hold tests. */
+    @MockitoBean TubeMediaHoldService holds;
+
     @BeforeEach
     void allowUseByDefault() {
         // Bind the WebTestClient to the slice's application context WITH the Spring Security
@@ -91,6 +95,7 @@ class TubeMediaControllerTest {
         // Most tests assert the path-safety / owner-two-wall behaviour AFTER the use gate,
         // so default the gate to ALLOW (an empty Mono = "use permitted").
         when(useGate.assertCanUse(any())).thenReturn(Mono.empty());
+        when(holds.isHeld(any(), any())).thenReturn(Mono.just(false));
     }
 
     // ── helper: a ROLE_TUBE user whose JWT subject is "alice" and whose issuer maps
@@ -323,5 +328,59 @@ class TubeMediaControllerTest {
         web.get().uri("/bff/tube/media/verify?path=/default/alice/videos/vid.mp4")
                 .exchange()
                 .expectStatus().isForbidden();
+    }
+
+    // ── moderator hold (hugmesh-tube-bff-api#9) ───────────────────────────────
+
+    private WebTestClient.ResponseSpec verifyFor(String path) {
+        String qs = tokenService.sign("alice", "default", path);
+        return web.get().uri(b -> b.path("/bff/tube/media/verify")
+                        .queryParam("path", path)
+                        .queryParam("sig", qsParam(qs, "sig"))
+                        .queryParam("exp", qsParam(qs, "exp"))
+                        .queryParam("sub", "alice")
+                        .queryParam("domain", "default")
+                        .build())
+                .exchange();
+    }
+
+    /** A held video is signed for no one, its own owner included. */
+    @Test
+    void sign_heldVideo_returns403_evenForItsOwner() {
+        String path = "/default/alice/videos/vid.mp4";
+        when(holds.isHeld("default", path)).thenReturn(Mono.just(true));
+        asTubeUser("alice")
+                .get().uri("/bff/tube/media/sign?path=" + path)
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.error").value((String e) ->
+                        org.assertj.core.api.Assertions.assertThat(e).contains("held by a moderator"));
+    }
+
+    /** A hold on one video leaves the owner's other videos signable. */
+    @Test
+    void sign_otherVideoOfTheSameOwner_isStillSigned() {
+        when(holds.isHeld("default", "/default/alice/videos/held.mp4")).thenReturn(Mono.just(true));
+        asTubeUser("alice")
+                .get().uri("/bff/tube/media/sign?path=/default/alice/videos/other.mp4")
+                .exchange()
+                .expectStatus().isOk();
+    }
+
+    /** A URL signed BEFORE the hold stops working too: verify checks the hold each time. */
+    @Test
+    void verify_validSignature_butVideoHeld_returns403() {
+        String path = "/default/alice/videos/vid.mp4";
+        verifyFor(path).expectStatus().isOk();
+        when(holds.isHeld("default", path)).thenReturn(Mono.just(true));
+        verifyFor(path).expectStatus().isForbidden();
+    }
+
+    /** Fail closed: when the hold cannot be read, verify denies. */
+    @Test
+    void verify_holdLookupFails_returns403_failClosed() {
+        String path = "/default/alice/videos/vid.mp4";
+        when(holds.isHeld("default", path)).thenReturn(Mono.error(new IllegalStateException("db down")));
+        verifyFor(path).expectStatus().isForbidden();
     }
 }

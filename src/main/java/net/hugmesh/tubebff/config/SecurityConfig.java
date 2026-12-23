@@ -177,6 +177,10 @@ public class SecurityConfig {
         // ADMIN (or the cross-domain SUPERADMIN super-role) end-to-end. Admins reach it via
         // the converter's ROLE_ADMIN; SUPERADMIN reaches it via the role hierarchy edge.
         ex.pathMatchers("/bff/tube/admin/**").hasAnyRole("ADMIN", "SUPERADMIN");
+        // The moderator hold seam (hugmesh-tube-bff-api#9): a tube moderator (MOD and TUBE)
+        // or SUPERADMIN. The path gate admits MOD | SUPERADMIN; the method gate
+        // (TubeMediaModController.TUBE_MOD) adds the AND-TUBE half a path rule cannot say.
+        ex.pathMatchers("/bff/tube/mod/**").hasAnyRole("MOD", "SUPERADMIN");
         // The Google-connect + subscriptions surfaces (PR3) — the BASE service role
         // ROLE_TUBE is the route/connect floor here (the gateway also enforces it). The
         // FINER gate is the DEFAULT-DENY use overlay: TubeAccessGuard.assertCanUse(auth) is

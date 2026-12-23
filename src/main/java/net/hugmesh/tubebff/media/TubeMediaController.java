@@ -87,7 +87,7 @@ public class TubeMediaController {
      *       Paths with only one or two segments are rejected as malformed.</li>
      * </ul>
      */
-    private static final Pattern PATH_PATTERN = Pattern.compile(
+    static final Pattern PATH_PATTERN = Pattern.compile(
             "^(?!.*//)(?!.*\\.\\.)((/[a-zA-Z0-9._-]+){2})(/[a-zA-Z0-9._-]+)+$");
 
     private final TubeMediaTokenService tokenService;
@@ -100,9 +100,15 @@ public class TubeMediaController {
      *  static {@code @PreAuthorize} cannot consult the DB for a per-principal grant/ban. */
     private final TubeAccessGuard useGate;
 
-    public TubeMediaController(TubeMediaTokenService tokenService, TubeAccessGuard useGate) {
+    /** A moderator's per-video hold (hugmesh-tube-bff-api#9): a held path is signed and
+     *  verified for no one, its owner included. */
+    private final TubeMediaHoldService holds;
+
+    public TubeMediaController(TubeMediaTokenService tokenService, TubeAccessGuard useGate,
+                               TubeMediaHoldService holds) {
         this.tokenService = tokenService;
         this.useGate = useGate;
+        this.holds = holds;
     }
 
     /**
@@ -119,6 +125,7 @@ public class TubeMediaController {
      *       traversal attempts or malformed paths).</li>
      *   <li>{@code 403} — the path's embedded domain or subject does not match the
      *       calling principal's JWT domain / subject (cross-user/cross-brand attempt).</li>
+     *   <li>{@code 403} — a moderator holds this video (hugmesh-tube-bff-api#9).</li>
      * </ul>
      *
      * @param path the content path to sign, e.g. {@code /acme/alice/videos/vid.mp4}
@@ -133,7 +140,7 @@ public class TubeMediaController {
         @ApiResponse(responseCode = "200", description = "Signed media URL and its expiry"),
         @ApiResponse(responseCode = "400", description = "Path fails allowlist validation (possible traversal attempt)"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT"),
-        @ApiResponse(responseCode = "403", description = "No tube_access use grant, active ban, or path owner != caller"),
+        @ApiResponse(responseCode = "403", description = "No tube_access use grant, active ban, path owner != caller, or the video is held by a moderator"),
         @ApiResponse(responseCode = "500", description = "Unexpected server error")
     })
     @PreAuthorize(AUTHENTICATED)
@@ -187,7 +194,8 @@ public class TubeMediaController {
     @Operation(operationId = "verifyMediaUrl",
             summary = "Verify a signed media URL for the tube-media nginx sidecar's auth_request. "
             + "PUBLIC — no JWT (the HMAC signature is the credential). 200 if the signature is "
-            + "valid AND unexpired for (sub, domain, path, exp); 403 (empty body) otherwise. "
+            + "valid AND unexpired for (sub, domain, path, exp) AND no moderator holds the "
+            + "video; 403 (empty body) otherwise. "
             + "Fail-closed and non-leaking on any missing/malformed parameter.")
     @GetMapping("/verify")
     public Mono<ResponseEntity<Void>> verify(
@@ -210,7 +218,26 @@ public class TubeMediaController {
         }
         // Expiry + constant-time HMAC check live in the token service (the same code the
         // sign side uses), so verify stays byte-symmetric with sign.
-        return tokenService.verify(sub, domain, path, sig, expMillis) ? ALLOW : DENY;
+        if (!tokenService.verify(sub, domain, path, sig, expMillis)) {
+            return DENY;
+        }
+        // A moderator's hold (hugmesh-tube-bff-api#9) stops a URL that was signed BEFORE the
+        // hold as well: the check runs on every verify, not only at sign time. The hold is
+        // keyed by the path's own brand segment. Fail-closed: an unreadable path or a
+        // failed hold lookup is a DENY.
+        String pathDomain = brandSegment(path);
+        if (pathDomain == null) {
+            return DENY;
+        }
+        return holds.isHeld(pathDomain, path)
+                .flatMap(held -> held ? DENY : ALLOW)
+                .onErrorResume(e -> DENY);
+    }
+
+    /** The first segment of a {@code /<domain>/<owner>/...} path, or {@code null}. */
+    private static String brandSegment(String path) {
+        String[] parts = path.split("/", 4);
+        return parts.length == 4 && parts[0].isEmpty() && !parts[1].isEmpty() ? parts[1] : null;
     }
 
     /** Null/blank guard for the verify query parameters (fail-closed). */
@@ -263,11 +290,17 @@ public class TubeMediaController {
                     "path subject does not match the caller's JWT subject"));
         }
 
-        // ── sign ──────────────────────────────────────────────────────────────
-        String qs = tokenService.sign(jwtSubject, jwtDomain, path);
-        String url = "/tube/content" + path + "?" + qs;
-        Instant expiresAt = Instant.now().plusMillis(TubeMediaTokenService.TTL_MILLIS);
-
-        return Mono.just(ResponseEntity.ok(new TubeMediaDto.SignedUrl(url, expiresAt)));
+        // ── moderator hold (hugmesh-tube-bff-api#9) ───────────────────────────
+        // A held video is signed for no one, its owner included.
+        return holds.isHeld(pathDomain, path).flatMap(held -> {
+            if (held) {
+                return Mono.error(ApiException.forbidden("this video is held by a moderator"));
+            }
+            // ── sign ──────────────────────────────────────────────────────────
+            String qs = tokenService.sign(jwtSubject, jwtDomain, path);
+            String url = "/tube/content" + path + "?" + qs;
+            Instant expiresAt = Instant.now().plusMillis(TubeMediaTokenService.TTL_MILLIS);
+            return Mono.just(ResponseEntity.ok(new TubeMediaDto.SignedUrl(url, expiresAt)));
+        });
     }
 }

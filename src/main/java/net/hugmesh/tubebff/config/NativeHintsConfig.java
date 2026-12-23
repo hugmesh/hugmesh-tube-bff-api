@@ -11,6 +11,8 @@ import net.hugmesh.tubebff.download.DownloadJob;
 import net.hugmesh.tubebff.download.StorageUsage;
 import net.hugmesh.tubebff.download.TubeDownloadDto;
 import net.hugmesh.tubebff.download.TubeSubscription;
+import net.hugmesh.tubebff.media.TubeMediaHold;
+import net.hugmesh.tubebff.media.TubeMediaHoldDto;
 import net.hugmesh.tubebff.google.TubeGoogleDto;
 import net.hugmesh.tubebff.google.TubeGoogleLink;
 
@@ -64,7 +66,11 @@ public class NativeHintsConfig {
                     .registerType(TubeDownloadDto.UsageList.class, dtoCategories())
                     .registerType(DownloadJob.class, dtoCategories())
                     .registerType(StorageUsage.class, dtoCategories())
-                    .registerType(TubeSubscription.class, dtoCategories());
+                    .registerType(TubeSubscription.class, dtoCategories())
+                    // #9 — the moderator per-video hold.
+                    .registerType(TubeMediaHoldDto.HoldRequest.class, dtoCategories())
+                    .registerType(TubeMediaHoldDto.Hold.class, dtoCategories())
+                    .registerType(TubeMediaHold.class, dtoCategories());
 
             hints.resources()
                     .registerPattern("META-INF/resources/webjars/swagger-ui/*")

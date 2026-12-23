@@ -119,7 +119,7 @@ class TubeMediaSecuritySliceTest extends SecuritySliceSupport {
         // of an unhandled raw 500.
         client = sliceClientWithAdvice(registry, provider(resolver),
                 new Object[]{new ApiExceptionHandler()},
-                new TubeMediaController(new TubeMediaTokenService(MEDIA_KEY), useGate));
+                new TubeMediaController(new TubeMediaTokenService(MEDIA_KEY), useGate, noHolds()));
     }
 
     // ── use-overlay stub helpers (keyed on the issuer-derived subject+domain) ──
@@ -294,5 +294,14 @@ class TubeMediaSecuritySliceTest extends SecuritySliceSupport {
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.error").exists();
+    }
+
+    /** No video is held: the moderator hold (#9) has its own tests in TubeMediaControllerTest. */
+    private static net.hugmesh.tubebff.media.TubeMediaHoldService noHolds() {
+        net.hugmesh.tubebff.media.TubeMediaHoldService holds =
+                org.mockito.Mockito.mock(net.hugmesh.tubebff.media.TubeMediaHoldService.class);
+        org.mockito.Mockito.when(holds.isHeld(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(reactor.core.publisher.Mono.just(false));
+        return holds;
     }
 }
