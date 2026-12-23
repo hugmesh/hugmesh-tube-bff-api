@@ -64,17 +64,15 @@ public interface TubeGoogleLinkR2dbcRepository extends R2dbcRepository<TubeGoogl
     //    BYTE-IDENTICAL except the id source.
     String INSERT_RETURNING_ID = """
             INSERT INTO tube_google_link \
-            (domain, user_subject, google_sub, google_email, refresh_token_ciphertext, \
+            (domain, user_subject, refresh_token_ciphertext, \
              dek_id, scopes, connected_at, reauth_required, revoked_at) \
-            VALUES (:domain, :userSubject, :googleSub, :googleEmail, :refreshTokenCiphertext, \
+            VALUES (:domain, :userSubject, :refreshTokenCiphertext, \
              :dekId, :scopes, :connectedAt, false, NULL) \
             RETURNING id""";
 
     @Query(INSERT_RETURNING_ID)
     Mono<String> insertReturningId(@Param("domain") String domain,
                                    @Param("userSubject") String userSubject,
-                                   @Param("googleSub") String googleSub,
-                                   @Param("googleEmail") String googleEmail,
                                    @Param("refreshTokenCiphertext") String refreshTokenCiphertext,
                                    @Param("dekId") String dekId,
                                    @Param("scopes") String scopes,

@@ -64,4 +64,7 @@
     <include file="db/changelog/009-restamp-default-domain.xml"/>
     <!-- 010: a moderator's per-video hold (hugmesh-tube-bff-api#9). -->
     <include file="db/changelog/010-tube-media-hold.xml"/>
+    <!-- 011: drop the never-populated Google account id/email columns
+         (hugmesh-tube-bff-api#12). -->
+    <include file="db/changelog/011-drop-tube-google-link-identity.xml"/>
 </databaseChangeLog>

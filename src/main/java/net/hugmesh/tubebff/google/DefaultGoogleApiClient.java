@@ -156,19 +156,11 @@ public class DefaultGoogleApiClient implements GoogleApiClient {
     // ── response mapping ───────────────────────────────────────────────────
 
     private TokenResponse toTokenResponse(Map<?, ?> m) {
-        // KNOWN GAP: googleSub/googleEmail are always null here — this response never
-        // decodes the id_token or calls the userinfo endpoint, and nothing else in this
-        // service does either, so every persisted tube_google_link row currently gets
-        // google_email=null/google_sub=null. FakeGoogleApiClient (test double) DOES
-        // populate both, which is why GoogleConnectControllerTest's $.googleEmail
-        // assertion passes even though production traffic never sets it. Flagged as a
-        // functional gap (not fixed here — implementing id_token/userinfo decoding is
-        // new business logic, out of scope for a quality-only pass).
+        // Only youtube.readonly is requested (no openid/email), so Google sends no id_token
+        // and there is no account id or email to read (hugmesh-tube-bff-api#12).
         return new TokenResponse(
                 str(m, "refresh_token"),
                 str(m, "access_token"),
-                null,                       // google_sub — see gap note above
-                null,                       // google_email — see gap note above
                 str(m, "scope"));
     }
 

@@ -297,6 +297,11 @@ grant-and-queue-only. The list below mirrors the comment block in
   (`media_path`, `owner_subject`, who held it and why; `active → lifted`, never deleted).
   Partial UNIQUE `(domain, media_path) WHERE state='active'` keeps one active hold per
   video and is the index the media gate reads on each sign and verify (#9).
+- **011 `drop-tube-google-link-identity`** — drops `tube_google_link.google_sub` and
+  `google_email`. Tube asks Google only for `youtube.readonly`, so Google never sends an
+  account id or email, and both columns were always `NULL`. Asking for `openid email` as
+  well would widen every user's consent screen, so the minimum scope stays and the columns
+  go (#12). `GET /bff/tube/google-connect/status` no longer has a `googleEmail` field.
 
 ## CI
 
@@ -462,36 +467,3 @@ but that lives in a separate component:
 - **`DownloadJob.contentPath`** (`src/main/java/net/hugmesh/tubebff/download/DownloadJob.java:65`)
   is stamped by the worker's `report` call and stored. Nothing in this repo resolves or
   serves that path; only the (external) tube-media sidecar consumes it.
-- **`tube_google_link.google_sub` / `google_email` are always persisted as `NULL` in
-  production.** `DefaultGoogleApiClient.toTokenResponse`
-  (`src/main/java/net/hugmesh/tubebff/google/DefaultGoogleApiClient.java:158-173`)
-  never decodes the token endpoint's `id_token` and never calls the Google `userinfo`
-  endpoint, and no other class in this repo does either. Only the `refresh_token` /
-  `access_token` / `scope` fields of the OAuth token response are real. No test catches
-  this, because **no test asserts on `googleSub`/`googleEmail` off the persistence path**:
-  `GoogleConnectServiceTest` drives the connect flow but never inspects either field, and
-  `GoogleConnectControllerTest`'s `$.googleEmail` assertion is a `@WebFluxTest` that mocks
-  `GoogleConnectService`/`TubeGoogleLinkRepository` and hand-builds the `TubeGoogleLink`
-  it asserts against. It exercises the `ConnectStatus` DTO projection in isolation and
-  never reaches `DefaultGoogleApiClient`. (`FakeGoogleApiClient` does fabricate a
-  sub/email that production cannot produce, but it is not in that controller test's
-  object graph and no test reads those fields. It masks nothing today; it is a latent trap
-  that could spuriously green a future test.) Impact is limited: `google_sub` is
-  **write-only** (nothing in this repo reads it) and `google_email` is read only by
-  `TubeGoogleDto.ConnectStatus` for display. Neither is a lookup, authz or dedup key (see
-  `005-tube-google-link.xml`).
-
-  **Closing this gap takes more than decoding the id_token.** That alone cannot work.
-  `GoogleConnectService.buildAuthorizeUrl` requests exactly one scope
-  (`SCOPE = https://www.googleapis.com/auth/youtube.readonly`, deliberately "the minimum
-  scope"). Google issues an `id_token` only when the authorization request carries the
-  `openid` scope: "[t]he scope parameter must begin with the `openid` value"
-  ([Google OIDC docs](https://developers.google.com/identity/protocols/oauth2/openid-connect)).
-  So no `id_token` is ever in our token response, and `userinfo` is equally unavailable
-  (it needs `openid`/`email`/`profile`). Populating `google_email` therefore REQUIRES
-  adding `openid email` to `SCOPE`. That expands the consent surface: every user would be
-  asked to share their identity and email address on the Google consent screen, against
-  the stated minimum-scope design, for a display-only field that `tube-ui` already
-  renders with a `|| 'your Google account'` fallback. Existing links would stay `NULL`
-  regardless, because their grants predate the scope. This is a product and privacy
-  decision, not a mechanical fix, so it stays open.

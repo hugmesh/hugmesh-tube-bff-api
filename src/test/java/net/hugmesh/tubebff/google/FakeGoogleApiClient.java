@@ -24,8 +24,6 @@ class FakeGoogleApiClient implements GoogleApiClient {
     boolean failRefresh = false;
     /** The refresh token the exchange returns (null simulates "no refresh token"). */
     String exchangeRefreshToken = "refresh-token-xyz";
-    String exchangeGoogleSub = "g-sub-1";
-    String exchangeGoogleEmail = "user@example.com";
 
     private final Deque<SubscriptionsPage> pages = new ArrayDeque<>();
 
@@ -37,7 +35,6 @@ class FakeGoogleApiClient implements GoogleApiClient {
     public Mono<TokenResponse> exchangeCode(String code) {
         exchangeCalls.incrementAndGet();
         return Mono.just(new TokenResponse(exchangeRefreshToken, "access-1",
-                exchangeGoogleSub, exchangeGoogleEmail,
                 "https://www.googleapis.com/auth/youtube.readonly"));
     }
 

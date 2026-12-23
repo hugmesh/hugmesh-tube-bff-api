@@ -1605,9 +1605,6 @@
           "connected" : {
             "type" : "boolean"
           },
-          "googleEmail" : {
-            "type" : "string"
-          },
           "scopes" : {
             "type" : "string"
           },

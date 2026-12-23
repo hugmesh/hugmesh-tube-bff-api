@@ -32,7 +32,8 @@ public interface GoogleApiClient {
     /**
      * Exchange an authorization {@code code} (received from Google's consent redirect)
      * for tokens. Given {@code access_type=offline&prompt=consent} the response includes a
-     * long-lived REFRESH TOKEN plus the optional Google account sub/email.
+     * long-lived REFRESH TOKEN. Only {@code youtube.readonly} is requested, so no Google
+     * account id or email comes back (hugmesh-tube-bff-api#12).
      *
      * @param code the authorization code from Google's consent redirect
      * @return a {@code Mono} emitting the {@link TokenResponse}; errors on a non-2xx
@@ -80,8 +81,7 @@ public interface GoogleApiClient {
      * The relevant fields of Google's token-exchange response. The {@code refreshToken} is
      * the crown jewel — present only with {@code access_type=offline&prompt=consent}.
      */
-    record TokenResponse(String refreshToken, String accessToken, String googleSub,
-                         String googleEmail, String scopes) {}
+    record TokenResponse(String refreshToken, String accessToken, String scopes) {}
 
     /** One subscribed channel from a {@code subscriptions.list} response, snippet-projected. */
     record Subscription(String channelId, String channelTitle, String thumbnailUrl) {}

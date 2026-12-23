@@ -33,8 +33,6 @@ public record TubeGoogleLink(
         @Id @Column("id") String id,
         @Column("domain") String domain,
         @Column("user_subject") String userSubject,
-        @Column("google_sub") String googleSub,
-        @Column("google_email") String googleEmail,
         @Column("refresh_token_ciphertext") String refreshTokenCiphertext,
         @Column("dek_id") String dekId,
         @Column("scopes") String scopes,

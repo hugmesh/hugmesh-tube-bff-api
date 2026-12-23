@@ -118,16 +118,19 @@ class GoogleConnectControllerTest {
         when(useGate.assertCanUse(any())).thenReturn(Mono.empty());
         when(owner.resolve(any())).thenReturn(OWNER);
         // A link that DOES carry a ciphertext refresh token server-side...
-        TubeGoogleLink link = new TubeGoogleLink("id-1", "brandx", "alice", "g-sub",
-                "alice@example.com", "CIPHERTEXT-SECRET-BLOB", "v1", "scope",
-                Instant.now(), false, null);
+        TubeGoogleLink link = new TubeGoogleLink("id-1", "brandx", "alice",
+                "CIPHERTEXT-SECRET-BLOB", "v1", "scope", Instant.now(), false, null);
         when(links.findLive("brandx", "alice")).thenReturn(Mono.just(link));
 
         asTube().get().uri("/bff/tube/google-connect/status")
                 .exchange().expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.connected").isEqualTo(true)
-                .jsonPath("$.googleEmail").isEqualTo("alice@example.com")
+                .jsonPath("$.scopes").isEqualTo("scope")
+                // Only youtube.readonly is requested, so there is no Google email to show
+                // (hugmesh-tube-bff-api#12).
+                .jsonPath("$.googleEmail").doesNotExist()
+                .jsonPath("$.googleSub").doesNotExist()
                 // ...but NONE of the secret material crosses the boundary.
                 .jsonPath("$.refreshToken").doesNotExist()
                 .jsonPath("$.refreshTokenCiphertext").doesNotExist()
