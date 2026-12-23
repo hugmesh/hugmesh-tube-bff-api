@@ -59,4 +59,7 @@
       and read the generated id back via RETURNING id. Registered LAST.
     -->
     <include file="db/changelog/008-db-generated-uuid-pks.xml"/>
+    <!-- 009: multi-brand cut-over re-stamp (hugmesh-generator#344). Inert until exactly one
+         brand is configured; see its header. -->
+    <include file="db/changelog/009-restamp-default-domain.xml"/>
 </databaseChangeLog>
