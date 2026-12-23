@@ -2,6 +2,7 @@ package net.hugmesh.tubebff.download;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import net.hugmesh.commons.security.DomainRegistry;
 import net.hugmesh.commons.tenancy.DomainScope;
@@ -117,6 +118,19 @@ public class StorageUsageService {
                 .flatMap(row -> repo.setBudget(budget, dom, userSubject)
                         .thenReturn(new StorageUsage(dom, userSubject,
                                 row.usedBytes(), budget, Instant.now())));
+    }
+
+    /**
+     * Every accounting row of one brand, for the admin read surface. The brand is the acting
+     * admin's (server-derived); an unscoped value is pinned to the platform default domain,
+     * as {@link #setBudget} does, so this never reads across brands.
+     *
+     * @param domain the brand (acting admin's brand, server-derived)
+     * @return a {@code Flux} of that brand's rows ordered by owner subject
+     */
+    public Flux<StorageUsage> listForDomain(String domain) {
+        String dom = DomainScope.isUnscoped(domain) ? DomainRegistry.DEFAULT_DOMAIN : domain;
+        return repo.findAllInDomain(dom);
     }
 
     // ── helpers ────────────────────────────────────────────────────────────────
