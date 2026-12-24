@@ -4,15 +4,12 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import net.hugmesh.tubebff.access.TubeAccessGuard;
 
@@ -118,27 +115,6 @@ public class TubeDownloadController {
     public Mono<TubeDownloadDto.JobList> enqueue(Authentication auth) {
         return useGate.assertCanUse(auth)
                 .thenMany(service.enqueueFromSubscriptions(auth))
-                .map(TubeDownloadDto.Job::of)
-                .collectList()
-                .map(TubeDownloadDto.JobList::new);
-    }
-
-    /** Queue the videos the calling user picked (for example from their liked ones). */
-    @Operation(operationId = "enqueueVideos",
-            summary = "Queue picked YouTube videos for the calling user (deduped; skipped when the "
-            + "storage budget is full). Owner + brand server-derived. Default-deny use enforced first.")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "The new (or existing) jobs for those videos"),
-        @ApiResponse(responseCode = "400", description = "Not a YouTube video id, or too many at once"),
-        @ApiResponse(responseCode = "401", description = "Missing or invalid JWT"),
-        @ApiResponse(responseCode = "403", description = "No active use grant or active ban")
-    })
-    @PreAuthorize(AUTHENTICATED)
-    @PostMapping("/videos")
-    public Mono<TubeDownloadDto.JobList> enqueueVideos(@Valid @RequestBody TubeDownloadDto.PickedVideos body,
-                                                       Authentication auth) {
-        return useGate.assertCanUse(auth)
-                .thenMany(Flux.defer(() -> service.enqueueVideos(auth, body.videos())))   // gated
                 .map(TubeDownloadDto.Job::of)
                 .collectList()
                 .map(TubeDownloadDto.JobList::new);

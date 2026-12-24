@@ -2,11 +2,7 @@ package net.hugmesh.tubebff.download;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
@@ -80,33 +76,6 @@ public final class TubeDownloadDto {
         @Override
         public List<Job> jobs() {
             return jobs == null ? null : Collections.unmodifiableList(jobs);
-        }
-    }
-
-    /** A video the user picked to download. */
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record PickedVideo(
-            @NotBlank(message = "videoId is required")
-            @Pattern(regexp = "[A-Za-z0-9_-]{11}", message = "videoId is not a YouTube video id")
-            String videoId,
-            @Size(max = 255, message = "channelId is too long")
-            String channelId,
-            @Size(max = 1024, message = "title is too long")
-            String title) {}
-
-    /** The body of {@code POST /bff/tube/downloads/videos}. */
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record PickedVideos(
-            @NotEmpty(message = "videos is required")
-            @Size(max = 50, message = "at most 50 videos at once")
-            List<@Valid @NotNull PickedVideo> videos) {
-        public PickedVideos {
-            videos = videos == null ? null : Collections.unmodifiableList(new ArrayList<>(videos));
-        }
-
-        @Override
-        public List<PickedVideo> videos() {
-            return videos == null ? null : Collections.unmodifiableList(videos);
         }
     }
 

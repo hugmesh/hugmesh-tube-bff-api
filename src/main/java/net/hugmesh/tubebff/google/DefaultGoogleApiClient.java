@@ -1,13 +1,11 @@
 package net.hugmesh.tubebff.google;
 
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.reactive.function.BodyInserters;
-import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
@@ -42,8 +40,8 @@ public class DefaultGoogleApiClient implements GoogleApiClient {
 
     private static final String TOKEN_URI = "https://oauth2.googleapis.com/token";
     private static final String REVOKE_URI = "https://oauth2.googleapis.com/revoke";
-    private static final String YOUTUBE = "https://www.googleapis.com/youtube/v3/";
-    private static final String SUBSCRIPTIONS_URI = YOUTUBE + "subscriptions";
+    private static final String SUBSCRIPTIONS_URI =
+            "https://www.googleapis.com/youtube/v3/subscriptions";
 
     private final WebClient web;
     private final TubeGoogleProperties props;
@@ -61,12 +59,12 @@ public class DefaultGoogleApiClient implements GoogleApiClient {
      * {@link net.hugmesh.commons.web.ApiException}.
      */
     @Override
-    public Mono<TokenResponse> exchangeCode(String code, String redirectUri) {
+    public Mono<TokenResponse> exchangeCode(String code) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("code", code);
         form.add("client_id", props.getClientId());
         form.add("client_secret", props.getClientSecret());
-        form.add("redirect_uri", redirectUri);
+        form.add("redirect_uri", props.getRedirectUri());
         form.add("grant_type", "authorization_code");
         return web.post().uri(TOKEN_URI)
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -118,7 +116,8 @@ public class DefaultGoogleApiClient implements GoogleApiClient {
         return web.get().uri(b -> buildSubscriptionsUri(pageToken))
                 .headers(h -> h.setBearerAuth(accessToken))
                 .retrieve()
-                .onStatus(HttpStatusCode::isError, r -> refusal(r, "subscriptions"))
+                .onStatus(HttpStatusCode::isError, r -> Mono.error(
+                        ApiException.badGateway("google subscriptions list failed")))
                 .bodyToMono(Map.class)
                 .map(this::toSubscriptionsPage);
     }
@@ -192,101 +191,6 @@ public class DefaultGoogleApiClient implements GoogleApiClient {
             }
         }
         return new SubscriptionsPage(out, str(body, "nextPageToken"));
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * <p>Every channel {@code UC…} has an uploads playlist {@code UU…}, newest first, and
-     * reading its first entry costs one unit of the daily allowance (a search costs 100).
-     */
-    @Override
-    public Mono<Video> latestUpload(String accessToken, String channelId) {
-        if (channelId == null || !channelId.startsWith("UC")) {
-            return Mono.empty();
-        }
-        URI uri = UriComponentsBuilder.fromUriString(YOUTUBE + "playlistItems")
-                .queryParam("part", "snippet")
-                .queryParam("maxResults", "1")
-                .queryParam("playlistId", "UU" + channelId.substring(2))
-                .encode().build().toUri();
-        return youtube(uri, accessToken, "newest video")
-                .flatMap(body -> Mono.justOrEmpty(items(body).stream().findFirst()))
-                .flatMap(item -> {
-                    Map<?, ?> snippet = map(item, "snippet");
-                    String id = str(map(snippet, "resourceId"), "videoId");
-                    return id == null ? Mono.empty() : Mono.just(video(id, snippet));
-                });
-    }
-
-    @Override
-    public Mono<VideosPage> listLiked(String accessToken, String pageToken) {
-        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(YOUTUBE + "videos")
-                .queryParam("part", "snippet")
-                .queryParam("myRating", "like")
-                .queryParam("maxResults", "24");
-        if (pageToken != null && !pageToken.isBlank()) {
-            uri.queryParam("pageToken", "{page}");
-        }
-        return youtube(uri.encode().buildAndExpand(pageToken == null ? "" : pageToken).toUri(),
-                accessToken, "liked videos")
-                .map(body -> new VideosPage(items(body).stream()
-                        .filter(item -> str(item, "id") != null)
-                        .map(item -> video(str(item, "id"), map(item, "snippet")))
-                        .toList(), str(body, "nextPageToken")));
-    }
-
-    private Mono<Map<String, Object>> youtube(URI uri, String accessToken, String what) {
-        return web.get().uri(uri)
-                .headers(h -> h.setBearerAuth(accessToken))
-                .retrieve()
-                .onStatus(HttpStatusCode::isError, r -> refusal(r, what))
-                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {});
-    }
-
-    /** Google's refusal in words the member (or whoever runs the mesh) can act on. */
-    private static Mono<Throwable> refusal(ClientResponse response, String what) {
-        return response.bodyToMono(String.class).defaultIfEmpty("").onErrorReturn("")
-                .map(body -> ApiException.badGateway(refusalReason(body, what)));
-    }
-
-    static String refusalReason(String body, String what) {
-        if (body.contains("accessNotConfigured") || body.contains("SERVICE_DISABLED")) {
-            return "The YouTube Data API is switched off in this mesh's Google project. "
-                    + "Whoever runs the mesh can switch it on in the Google Cloud console.";
-        }
-        if (body.contains("quotaExceeded") || body.contains("rateLimitExceeded")) {
-            return "This mesh has used up what YouTube allows it for today. Try again tomorrow.";
-        }
-        if (body.contains("insufficientPermissions") || body.contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT")) {
-            return "Google did not include YouTube in the permission. Allow YouTube access again.";
-        }
-        return "YouTube did not answer the request for your " + what + ".";
-    }
-
-    private static Video video(String id, Map<?, ?> snippet) {
-        Map<?, ?> thumbs = map(snippet, "thumbnails");
-        String thumb = str(map(thumbs, "medium"), "url");
-        String owner = str(snippet, "videoOwnerChannelTitle");
-        return new Video(id, str(snippet, "title"), str(snippet, "channelId"),
-                owner != null ? owner : str(snippet, "channelTitle"),
-                thumb != null ? thumb : str(map(thumbs, "default"), "url"));
-    }
-
-    private static List<Map<?, ?>> items(Map<?, ?> body) {
-        List<Map<?, ?>> out = new ArrayList<>();
-        if (body.get("items") instanceof List<?> list) {
-            for (Object o : list) {
-                if (o instanceof Map<?, ?> m) {
-                    out.add(m);
-                }
-            }
-        }
-        return out;
-    }
-
-    private static Map<?, ?> map(Map<?, ?> m, String key) {
-        return m != null && m.get(key) instanceof Map<?, ?> inner ? inner : Map.of();
     }
 
     private static String str(Map<?, ?> m, String key) {

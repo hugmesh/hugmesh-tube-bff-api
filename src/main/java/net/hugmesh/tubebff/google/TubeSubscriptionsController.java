@@ -10,7 +10,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -102,25 +101,5 @@ public class TubeSubscriptionsController {
         return useGate.assertCanUse(auth)
                 .then(Mono.defer(() -> sync.sync(auth)))   // gated
                 .map(n -> ResponseEntity.ok(new TubeGoogleDto.SyncResult(n)));
-    }
-
-    /** One page of the videos the current user liked on YouTube, read live from Google. */
-    @Operation(operationId = "listLikedVideos",
-            summary = "The current user's liked YouTube videos, one page at a time, read live from "
-            + "Google and never stored. Use-gated + owner-scoped.")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "A page of liked videos"),
-        @ApiResponse(responseCode = "401", description = "Missing or invalid JWT"),
-        @ApiResponse(responseCode = "403", description = "No tube_access grant, brand unresolvable, or reauth_required"),
-        @ApiResponse(responseCode = "409", description = "No live Google connection (connect first)"),
-        @ApiResponse(responseCode = "502", description = "Google API call failed")
-    })
-    @PreAuthorize(AUTHENTICATED)
-    @GetMapping("/liked")
-    public Mono<TubeGoogleDto.LikedVideos> liked(
-            @RequestParam(value = "pageToken", required = false) String pageToken, Authentication auth) {
-        return useGate.assertCanUse(auth)
-                .then(Mono.defer(() -> sync.liked(auth, pageToken)))   // gated
-                .map(TubeGoogleDto.LikedVideos::of);
     }
 }
