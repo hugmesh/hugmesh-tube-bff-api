@@ -1,6 +1,7 @@
 package net.hugmesh.tubebff.google;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -12,6 +13,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ServerWebExchange;
+import java.net.URI;
+import net.hugmesh.commons.web.ApiException;
 import reactor.core.publisher.Mono;
 import net.hugmesh.tubebff.access.TubeAccessGuard;
 
@@ -60,6 +67,11 @@ public class GoogleConnectController {
      *  by {@link TubeAccessGuard#assertCanUse} in each handler — a static SpEL cannot
      *  consult the DB for a per-principal grant/ban. */
     private static final String AUTHENTICATED = "isAuthenticated()";
+
+    private static final Logger log = LoggerFactory.getLogger(GoogleConnectController.class);
+
+    /** The page the browser goes back to from Google. */
+    static final String MY_TUBE = "/tube/my";
 
     private final TubeAccessGuard useGate;
     private final GoogleConnectService connect;
@@ -123,9 +135,10 @@ public class GoogleConnectController {
     })
     @PreAuthorize(AUTHENTICATED)
     @GetMapping("/authorize")
-    public Mono<TubeGoogleDto.AuthorizeUrl> authorize(Authentication auth) {
+    public Mono<TubeGoogleDto.AuthorizeUrl> authorize(Authentication auth,
+                                                      @Parameter(hidden = true) ServerWebExchange exchange) {
         return useGate.assertCanUse(auth)
-                .then(Mono.defer(() -> connect.authorizeUrl(auth)))   // gated: not invoked until use is allowed
+                .then(Mono.defer(() -> connect.authorizeUrl(auth, exchange.getRequest().getURI())))   // gated: not invoked until use is allowed
                 .map(TubeGoogleDto.AuthorizeUrl::new);
     }
 
@@ -136,31 +149,43 @@ public class GoogleConnectController {
      * and inserts a fresh link row. A tampered/expired/cross-principal state is rejected
      * before any code exchange.
      *
-     * @param code  the authorization code from Google's redirect query string
-     * @param state the signed state value (HMAC-SHA256; minted by {@code /authorize})
-     * @param auth  the authenticated principal (bearer-attached by the BFF gateway)
-     * @return a {@code Mono} emitting 200 with the new {@link TubeGoogleDto.ConnectStatus}
+     * <p>This is a browser navigation, so every outcome goes back to My Tube, which says
+     * in words what {@code ?youtube=} means: {@code connected}, {@code denied} (cancelled
+     * at Google), {@code unticked} (YouTube left out), {@code expired} or {@code failed}.
      */
     @Operation(operationId = "googleConnectCallback",
             summary = "Google's OAuth redirect target: verify the signed state, exchange "
-            + "the code, AES-256-GCM-encrypt + store the refresh token. The state binds the "
-            + "principal (the callback hop carries no bearer of its own). Use-gated + owner-scoped.")
+            + "the code, AES-256-GCM-encrypt + store the refresh token, then send the browser back to "
+            + "My Tube with the outcome. Use-gated + owner-scoped.")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Connection established; display-safe status returned"),
-        @ApiResponse(responseCode = "400", description = "Missing or blank authorization code"),
-        @ApiResponse(responseCode = "401", description = "Missing or invalid JWT"),
-        @ApiResponse(responseCode = "403", description = "Invalid/expired/cross-principal state, or no active tube_access grant"),
-        @ApiResponse(responseCode = "502", description = "Google token exchange failed"),
-        @ApiResponse(responseCode = "500", description = "Unexpected server error")
+        @ApiResponse(responseCode = "302", description = "Back to My Tube, with the outcome in ?youtube="),
+        @ApiResponse(responseCode = "401", description = "Missing or invalid JWT")
     })
     @PreAuthorize(AUTHENTICATED)
     @GetMapping("/callback")
-    public Mono<ResponseEntity<TubeGoogleDto.ConnectStatus>> callback(
-            @RequestParam("code") String code, @RequestParam("state") String state,
-            Authentication auth) {
+    public Mono<ResponseEntity<Void>> callback(
+            @RequestParam(value = "code", required = false) String code,
+            @RequestParam(value = "state", required = false) String state,
+            @RequestParam(value = "error", required = false) String error,
+            Authentication auth, @Parameter(hidden = true) ServerWebExchange exchange) {
         return useGate.assertCanUse(auth)
-                .then(Mono.defer(() -> connect.callback(code, state, auth)))   // gated
-                .map(link -> ResponseEntity.ok(TubeGoogleDto.ConnectStatus.of(link)));
+                .then(Mono.defer(() -> error != null && !error.isBlank()
+                        ? Mono.just("denied")
+                        : connect.callback(code, state, auth, exchange.getRequest().getURI())
+                                .thenReturn("connected")))
+                .onErrorResume(ApiException.class, e -> {
+                    log.warn("[tube-google] connecting failed: {}", e.getMessage());
+                    return Mono.just(outcome(e));
+                })
+                .map(outcome -> ResponseEntity.status(HttpStatus.FOUND)
+                        .location(URI.create(MY_TUBE + "?youtube=" + outcome)).build());
+    }
+
+    private static String outcome(ApiException e) {
+        if (e instanceof GoogleConnectService.YoutubeNotAllowedException) {
+            return "unticked";
+        }
+        return e.status() == HttpStatus.FORBIDDEN ? "expired" : "failed";
     }
 
     /**

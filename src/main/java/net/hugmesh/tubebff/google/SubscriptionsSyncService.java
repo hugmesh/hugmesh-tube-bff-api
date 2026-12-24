@@ -33,6 +33,9 @@ public class SubscriptionsSyncService {
      *  loop). 50 items/page * 100 pages = 5000 channels — well beyond any real account. */
     private static final int MAX_PAGES = 100;
 
+    /** Channels asked about at the same time for their newest video. */
+    private static final int NEWEST_AT_ONCE = 8;
+
     private final GoogleApiClient google;
     private final TokenCipher cipher;
     private final TubeGoogleLinkRepository links;
@@ -81,32 +84,59 @@ public class SubscriptionsSyncService {
      */
     public Mono<Integer> sync(Authentication auth) {
         return Mono.fromCallable(() -> owner.resolve(auth))
-                .flatMap(o -> links.findLive(o.domain(), o.subject())
-                        .switchIfEmpty(Mono.error(ApiException.conflict(
-                                "no Google connection; connect first")))
-                        .flatMap(link -> syncLink(o, link)));
+                .flatMap(o -> accessToken(o)
+                        .flatMap(token -> pageAndUpsert(o, token)
+                                .flatMap(n -> newestVideos(o, token).thenReturn(n))));
     }
 
-    private Mono<Integer> syncLink(PersonalOwner.Owner o, TubeGoogleLink link) {
+    private Mono<String> accessToken(PersonalOwner.Owner o) {
+        return links.findLive(o.domain(), o.subject())
+                .switchIfEmpty(Mono.error(ApiException.conflict(
+                        "no Google connection; connect first")))
+                .flatMap(link -> refresh(o, link));
+    }
+
+    private Mono<String> refresh(PersonalOwner.Owner o, TubeGoogleLink link) {
         if (link.reauthRequired()) {
-            // Already flagged — don't burn a refresh attempt; prompt a re-connect.
+            // Already known-bad: don't loop trying to refresh — make the user re-connect.
             return Mono.error(ApiException.forbidden(
                     "Google connection needs re-authentication; reconnect first"));
         }
-        // fromCallable surfaces any RuntimeException from cipher.decrypt as an onError
-        // signal; onErrorResume marks the link as needing re-authentication and propagates
-        // a 403 — an undecryptable blob can never be refreshed.
         return Mono.fromCallable(() -> cipher.decrypt(link.refreshTokenCiphertext()))
                 .onErrorResume(RuntimeException.class, e ->
                         links.markReauthRequired(o.domain(), o.subject())
                                 .then(Mono.error(ApiException.forbidden(
                                         "stored Google token is unreadable; reconnect required"))))
                 .flatMap(refresh -> google.refreshAccessToken(refresh)
-                        // Refresh FAILED (revoked/expired): mark reauth_required + STOP (no retry).
                         .onErrorResume(e -> links.markReauthRequired(o.domain(), o.subject())
                                 .then(Mono.error(ApiException.forbidden(
-                                        "Google refresh failed; re-authentication required"))))
-                        .flatMap(accessToken -> pageAndUpsert(o, accessToken)));
+                                        "Google refresh failed; re-authentication required")))));
+    }
+
+    /**
+     * One page of the videos the user liked on YouTube, read live: nothing is stored.
+     *
+     * @param auth      the authenticated principal
+     * @param pageToken the page to read, or {@code null} for the first
+     */
+    public Mono<GoogleApiClient.VideosPage> liked(Authentication auth, String pageToken) {
+        return Mono.fromCallable(() -> owner.resolve(auth))
+                .flatMap(this::accessToken)
+                .flatMap(token -> google.listLiked(token, pageToken));
+    }
+
+    /** Note each channel's newest video: the page shows it and the download queue takes it. */
+    private Mono<Void> newestVideos(PersonalOwner.Owner o, String accessToken) {
+        return subs.listForOwner(o.domain(), o.subject()).collectList()
+                .flatMapMany(Flux::fromIterable)
+                .flatMap(s -> google.latestUpload(accessToken, s.channelId())
+                        .flatMap(v -> subs.newestVideo(o.domain(), o.subject(), s.channelId(),
+                                v.videoId(), v.title()))
+                        .onErrorResume(e -> {   // a channel without public uploads, or a hiccup
+                            log.debug("[tube-google] no newest video for a channel: {}", e.getMessage());
+                            return Mono.empty();
+                        }), NEWEST_AT_ONCE)
+                .then();
     }
 
     /** Walk all subscription pages (bounded) and UPSERT each channel; return the count. */

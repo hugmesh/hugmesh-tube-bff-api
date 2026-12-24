@@ -40,6 +40,17 @@ public interface TubeSubscriptionR2dbcRepository extends R2dbcRepository<TubeSub
      * @param thumb  the channel thumbnail URL
      * @return a {@code Mono} emitting rows-updated (1 on update, 0 when row absent)
      */
+    String NEWEST_VIDEO =
+            "UPDATE tube_subscription SET latest_video_id = :video, latest_video_title = :title, "
+            + "updated_at = now() "
+            + "WHERE domain = :domain AND user_subject = :user AND channel_id = :chan";
+
+    @Modifying
+    @Query(NEWEST_VIDEO)
+    Mono<Long> newestVideo(@Param("domain") String domain, @Param("user") String user,
+                           @Param("chan") String chan, @Param("video") String video,
+                           @Param("title") String title);
+
     @Modifying
     @Query(SYNC_UPDATE)
     Mono<Long> syncUpdate(@Param("domain") String domain, @Param("user") String user,

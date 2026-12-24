@@ -4,7 +4,9 @@ import reactor.core.publisher.Mono;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -25,6 +27,13 @@ class FakeGoogleApiClient implements GoogleApiClient {
     /** The refresh token the exchange returns (null simulates "no refresh token"). */
     String exchangeRefreshToken = "refresh-token-xyz";
 
+    /** What Google says it granted, and the return address the exchange named. */
+    String exchangeScopes = "https://www.googleapis.com/auth/youtube.readonly";
+    String exchangeRedirect;
+    /** channel id -> its newest video; a channel mapped to null answers with an error. */
+    final Map<String, Video> newest = new HashMap<>();
+    VideosPage liked = new VideosPage(List.of(), null);
+
     private final Deque<SubscriptionsPage> pages = new ArrayDeque<>();
 
     void enqueuePage(SubscriptionsPage page) {
@@ -32,10 +41,10 @@ class FakeGoogleApiClient implements GoogleApiClient {
     }
 
     @Override
-    public Mono<TokenResponse> exchangeCode(String code) {
+    public Mono<TokenResponse> exchangeCode(String code, String redirectUri) {
         exchangeCalls.incrementAndGet();
-        return Mono.just(new TokenResponse(exchangeRefreshToken, "access-1",
-                "https://www.googleapis.com/auth/youtube.readonly"));
+        exchangeRedirect = redirectUri;
+        return Mono.just(new TokenResponse(exchangeRefreshToken, "access-1", exchangeScopes));
     }
 
     @Override
@@ -58,5 +67,18 @@ class FakeGoogleApiClient implements GoogleApiClient {
     public Mono<Void> revoke(String token) {
         revokeCalls.incrementAndGet();
         return Mono.empty();
+    }
+
+    @Override
+    public Mono<Video> latestUpload(String accessToken, String channelId) {
+        if (newest.containsKey(channelId) && newest.get(channelId) == null) {
+            return Mono.error(new RuntimeException("playlistNotFound"));
+        }
+        return Mono.justOrEmpty(newest.get(channelId));
+    }
+
+    @Override
+    public Mono<VideosPage> listLiked(String accessToken, String pageToken) {
+        return Mono.just(liked);
     }
 }
