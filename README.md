@@ -166,11 +166,6 @@ sidecar calls inside the pod.
 
 **Google connect + subscriptions** — `google/GoogleConnectController`, `google/TubeSubscriptionsController`
 - `GET /bff/tube/google-connect/{status,authorize,callback}` · `POST /bff/tube/google-connect/disconnect`
-  - `callback` sends the browser back to `/tube/my?youtube=connected|denied|unticked|expired|failed`.
-  - `TUBE_GOOGLE_REDIRECT_URI` unset: the return address is the callback on the host the member
-    uses (behind a gateway set `SERVER_FORWARD_HEADERS_STRATEGY=framework`). Register each one
-    for the Google app, and switch the YouTube Data API on in its project.
-- `GET /bff/tube/subscriptions/liked`: the member's liked videos, read live, never stored
 - `GET /bff/tube/subscriptions` · `POST /bff/tube/subscriptions/sync`
   (`ROLE_TUBE` path gate + a live `use` grant; SUPERADMIN exempt from the grant check)
 

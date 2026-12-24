@@ -17,7 +17,6 @@ import net.hugmesh.commons.testsupport.PostgresTestSupport;
 import net.hugmesh.tubebff.support.PostgresSliceTestConfig;
 import net.hugmesh.commons.web.ApiException;
 
-import java.net.URI;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -61,8 +60,6 @@ class GoogleConnectServiceTest extends PostgresTestSupport {
     private static final String ISS_X = "https://id.brandx.example";
     private static final String ISS_Y = "https://id.brandy.example";
 
-    private static final URI HERE = URI.create("https://mesh.example:8488/bff/tube/google-connect/authorize");
-
     private static final AtomicInteger SEQ = new AtomicInteger();
     private String user(String tag) { return "conn-" + tag + "-" + SEQ.incrementAndGet(); }
 
@@ -85,7 +82,7 @@ class GoogleConnectServiceTest extends PostgresTestSupport {
             Authentication auth = principal(ISS_X, u, "tube");
             String validState = state.sign(u, "brandx");
 
-            TubeGoogleLink link = service.callback("auth-code-1", validState, auth, HERE).block();
+            TubeGoogleLink link = service.callback("auth-code-1", validState, auth).block();
             assertThat(link).isNotNull();
             assertThat(link.userSubject()).isEqualTo(u);
             assertThat(link.domain()).isEqualTo("brandx");          // from the issuer
@@ -104,8 +101,8 @@ class GoogleConnectServiceTest extends PostgresTestSupport {
         void callback_reConnect_supersedesPriorLiveLink() {
             String u = user("reconnect");
             Authentication auth = principal(ISS_X, u, "tube");
-            service.callback("code-1", state.sign(u, "brandx"), auth, HERE).block();
-            TubeGoogleLink second = service.callback("code-2", state.sign(u, "brandx"), auth, HERE).block();
+            service.callback("code-1", state.sign(u, "brandx"), auth).block();
+            TubeGoogleLink second = service.callback("code-2", state.sign(u, "brandx"), auth).block();
 
             // Only one LIVE link remains (the prior was soft-revoked).
             assertThat(links.findLive("brandx", u).block().id()).isEqualTo(second.id());
@@ -122,7 +119,7 @@ class GoogleConnectServiceTest extends PostgresTestSupport {
             // A state minted for a DIFFERENT user (cross-principal) must be rejected.
             String foreignState = state.sign("someone-else", "brandx");
 
-            assertThatThrownBy(() -> service.callback("code", foreignState, auth, HERE).block())
+            assertThatThrownBy(() -> service.callback("code", foreignState, auth).block())
                     .isInstanceOf(ApiException.class);
             assertThat(google.exchangeCalls.get()).isEqualTo(0);   // NO exchange happened
             assertThat(links.findLive("brandx", u).blockOptional()).isEmpty();
@@ -134,7 +131,7 @@ class GoogleConnectServiceTest extends PostgresTestSupport {
             Authentication auth = principal(ISS_X, u, "tube");
             // A state signed for brandY can't bind a brandX callback.
             String yState = state.sign(u, "brandy");
-            assertThatThrownBy(() -> service.callback("code", yState, auth, HERE).block())
+            assertThatThrownBy(() -> service.callback("code", yState, auth).block())
                     .isInstanceOf(ApiException.class);
             assertThat(google.exchangeCalls.get()).isEqualTo(0);
         }
@@ -147,59 +144,12 @@ class GoogleConnectServiceTest extends PostgresTestSupport {
         void disconnect_revokesAtGoogle_andSoftRevokesRow() {
             String u = user("disc");
             Authentication auth = principal(ISS_X, u, "tube");
-            service.callback("code", state.sign(u, "brandx"), auth, HERE).block();
+            service.callback("code", state.sign(u, "brandx"), auth).block();
             assertThat(links.findLive("brandx", u).block()).isNotNull();
 
             service.disconnect(auth).block();
             assertThat(google.revokeCalls.get()).isEqualTo(1);        // best-effort revoke fired
             assertThat(links.findLive("brandx", u).blockOptional()).isEmpty();  // soft-revoked
-        }
-    }
-
-    @Nested
-    class WhereGoogleReturnsTo {
-
-        private GoogleConnectService with(java.util.function.Consumer<TubeGoogleProperties> change) {
-            TubeGoogleProperties p = props();
-            change.accept(p);
-            return new GoogleConnectService(google, cipher, state, links, p, new PersonalOwner(MULTI));
-        }
-
-        @Test
-        void unset_isTheHostTheMemberUses_inBothSteps() {
-            GoogleConnectService here = with(p -> p.setRedirectUri(""));
-            String u = user("return");
-            Authentication auth = principal(ISS_X, u, "tube");
-
-            assertThat(here.authorizeUrl(auth, HERE).block()).contains(
-                    "redirect_uri=https%3A%2F%2Fmesh.example%3A8488%2Fbff%2Ftube%2Fgoogle-connect%2Fcallback");
-            here.callback("code", state.sign(u, "brandx"), auth, HERE).block();
-            assertThat(google.exchangeRedirect)
-                    .isEqualTo("https://mesh.example:8488/bff/tube/google-connect/callback");
-        }
-
-        @Test
-        void configured_wins_andOnlyYoutubeIsAskedFor() {
-            String url = service.authorizeUrl(principal(ISS_X, user("conf"), "tube"), HERE).block();
-            assertThat(url).contains("redirect_uri=https%3A%2F%2Fbrandx.example%2F")
-                    .contains("client_id=test-client").doesNotContain("include_granted_scopes");
-        }
-
-        @Test
-        void withoutAGoogleApp_saysSo_insteadOfSendingTheMemberToAGoogleError() {
-            GoogleConnectService none = with(p -> p.setClientId(""));
-            assertThatThrownBy(() -> none.authorizeUrl(principal(ISS_X, user("none"), "tube"), HERE).block())
-                    .isInstanceOf(ApiException.class).hasMessageContaining("no Google app");
-        }
-
-        @Test
-        void youtubeUnticked_storesNothing() {
-            String u = user("unticked");
-            google.exchangeScopes = "openid email";
-            assertThatThrownBy(() -> service.callback("code", state.sign(u, "brandx"),
-                    principal(ISS_X, u, "tube"), HERE).block())
-                    .isInstanceOf(GoogleConnectService.YoutubeNotAllowedException.class);
-            assertThat(links.findLive("brandx", u).blockOptional()).isEmpty();
         }
     }
 
@@ -210,7 +160,7 @@ class GoogleConnectServiceTest extends PostgresTestSupport {
         void authorizeUrl_unresolvedIssuer_failsClosed() {
             // An issuer the multi-brand registry doesn't know -> domain null -> 403.
             Authentication auth = principal("https://id.unknown.example", user("unk"), "tube");
-            assertThatThrownBy(() -> service.authorizeUrl(auth, HERE).block())
+            assertThatThrownBy(() -> service.authorizeUrl(auth).block())
                     .isInstanceOf(ApiException.class);
         }
     }

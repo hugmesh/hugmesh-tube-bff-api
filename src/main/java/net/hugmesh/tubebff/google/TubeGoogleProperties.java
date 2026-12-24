@@ -49,11 +49,6 @@ public class TubeGoogleProperties {
     /** Base64 of the HMAC-SHA256 key (&gt;=16 bytes) signing the OAuth state. */
     private String stateHmacKey;
 
-    /** Whether a Google app is set up here at all: without one there is no consent page to go to. */
-    public boolean configured() {
-        return clientId != null && !clientId.isBlank() && clientSecret != null && !clientSecret.isBlank();
-    }
-
     public String getClientId() { return clientId; }
     public void setClientId(String clientId) { this.clientId = clientId; }
 

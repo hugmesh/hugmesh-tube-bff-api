@@ -2,18 +2,11 @@ package net.hugmesh.tubebff.google;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
-import org.springframework.web.util.UriUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 import net.hugmesh.commons.web.ApiException;
-
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.Locale;
 
 /**
  * The connect / callback / disconnect lifecycle of a user's Google (youtube.readonly)
@@ -46,7 +39,6 @@ public class GoogleConnectService {
     private static final String SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
     /** The DEK version stamped on a freshly-encrypted row (single-version for now). */
     private static final String DEK_ID = "v1";
-    static final String CALLBACK = "/bff/tube/google-connect/callback";
 
     private final GoogleApiClient google;
     private final TokenCipher cipher;
@@ -72,54 +64,32 @@ public class GoogleConnectService {
      * consent) and an HMAC-signed {@code state} binding this principal's subject and
      * brand — the CSRF token and callback binder for the bearer-less redirect hop.
      *
-     * @param auth    the authenticated principal
-     * @param request the address this call came in on (see {@link #returnAddress})
+     * @param auth the authenticated principal
      * @return a {@code Mono} emitting the consent URL string; errors (403) when the owner
-     *         cannot be resolved, (503) when this mesh has no Google app
+     *         cannot be resolved
      */
-    public Mono<String> authorizeUrl(Authentication auth, URI request) {
-        if (!props.configured()) {
-            return Mono.error(ApiException.serviceUnavailable(
-                    "This mesh has no Google app set up, so YouTube cannot be connected yet."));
-        }
+    public Mono<String> authorizeUrl(Authentication auth) {
+        // Resolve the owner, then build the signed consent URL for the Google OAuth flow.
         return Mono.fromCallable(() -> owner.resolve(auth))
-                .map(o -> buildAuthorizeUrl(o.subject(), o.domain(), returnAddress(request)));
-    }
-
-    /**
-     * Where Google sends the browser back to: the configured address, or the callback on
-     * the host the member is using, so one mesh can serve several names. Google itself
-     * only accepts addresses registered for the app.
-     */
-    String returnAddress(URI request) {
-        if (props.getRedirectUri() != null && !props.getRedirectUri().isBlank()) {
-            return props.getRedirectUri();
-        }
-        int port = request.getPort();
-        String host = String.valueOf(request.getHost()).toLowerCase(Locale.ROOT);
-        return "https://" + host + (port > 0 && port != 443 && port != 80 ? ":" + port : "") + CALLBACK;
+                .map(o -> buildAuthorizeUrl(o.subject(), o.domain()));
     }
 
     /**
      * Build the Google consent URL with a SIGNED state that binds the acting subject + brand.
      * The state is both the CSRF token and the principal binder for the bearer-less callback.
      */
-    private String buildAuthorizeUrl(String subject, String domain, String returnTo) {
-        // include_granted_scopes stays off: the app may be the one members sign in with, and
-        // the stored token must open YouTube only.
+    private String buildAuthorizeUrl(String subject, String domain) {
+        String signedState = state.sign(subject, domain);
         return UriComponentsBuilder.fromUriString(AUTH_ENDPOINT)
-                .queryParam("client_id", encode(props.getClientId()))
-                .queryParam("redirect_uri", encode(returnTo))
+                .queryParam("client_id", props.getClientId())
+                .queryParam("redirect_uri", props.getRedirectUri())
                 .queryParam("response_type", "code")
-                .queryParam("scope", encode(SCOPE))
+                .queryParam("scope", SCOPE)
                 .queryParam("access_type", "offline")   // -> a refresh token
                 .queryParam("prompt", "consent")        // force re-consent so a refresh token is re-issued
-                .queryParam("state", encode(state.sign(subject, domain)))
+                .queryParam("include_granted_scopes", "true")
+                .queryParam("state", signedState)
                 .build(true).toUriString();
-    }
-
-    private static String encode(String value) {
-        return UriUtils.encode(value, StandardCharsets.UTF_8);
     }
 
     /**
@@ -138,10 +108,10 @@ public class GoogleConnectService {
      * @return a {@code Mono} emitting the newly inserted {@link TubeGoogleLink}; errors
      *         (403) on a bad state or (502) when Google does not return a refresh token
      */
-    public Mono<TubeGoogleLink> callback(String code, String stateParam, Authentication auth, URI request) {
+    public Mono<TubeGoogleLink> callback(String code, String stateParam, Authentication auth) {
         // Resolve the owner, then verify the signed state and exchange the authorization code.
         return Mono.fromCallable(() -> owner.resolve(auth))
-                .flatMap(o -> verifyAndExchange(o, code, stateParam, returnAddress(request)));
+                .flatMap(o -> verifyAndExchange(o, code, stateParam));
     }
 
     /**
@@ -149,7 +119,7 @@ public class GoogleConnectService {
      * then exchange the authorization code and persist the encrypted link.
      */
     private Mono<TubeGoogleLink> verifyAndExchange(PersonalOwner.Owner o, String code,
-                                                    String stateParam, String returnTo) {
+                                                    String stateParam) {
         // CSRF + principal binding: the signed state must verify against the
         // subject+brand we resolved for this request. Reject (no code exchange)
         // on tamper/expiry/cross-principal.
@@ -160,7 +130,7 @@ public class GoogleConnectService {
             return Mono.error(ApiException.badRequest("missing authorization code"));
         }
         // Exchange the code for tokens, then encrypt and persist the link.
-        return google.exchangeCode(code, returnTo)
+        return google.exchangeCode(code)
                 .flatMap(tok -> persist(o, tok));
     }
 
@@ -171,10 +141,6 @@ public class GoogleConnectService {
             // store a useless link.
             return Mono.error(ApiException.badGateway(
                     "google did not return a refresh token (re-consent required)"));
-        }
-        // Google's page lets people untick YouTube and still come back with a token.
-        if (tok.scopes() != null && !Arrays.asList(tok.scopes().split(" ")).contains(SCOPE)) {
-            return Mono.error(new YoutubeNotAllowedException());
         }
         String ciphertext = cipher.encrypt(tok.refreshToken());   // crown jewel -> AEAD at rest
         String scopes = tok.scopes() == null ? SCOPE : tok.scopes();
@@ -219,12 +185,5 @@ public class GoogleConnectService {
                                 "[tube-google] google.revoke failed (best-effort) id={}: {}",
                                 link.id(), e.getMessage()))
                         .onErrorResume(e -> Mono.empty()));
-    }
-
-    /** The member finished at Google but left the YouTube permission out. */
-    static final class YoutubeNotAllowedException extends ApiException {
-        YoutubeNotAllowedException() {
-            super(HttpStatus.FORBIDDEN, "the YouTube permission was not given");
-        }
     }
 }

@@ -122,44 +122,6 @@ class SubscriptionsSyncServiceTest extends PostgresTestSupport {
     }
 
     @Nested
-    class Videos {
-
-        private static GoogleApiClient.Video video(String id) {
-            return new GoogleApiClient.Video(id, "Title " + id, "UC1", "One", null);
-        }
-
-        @Test
-        void sync_notesTheNewestVideoOfEachChannel_andOneBadChannelDoesNotStopIt() {
-            String u = user("newest");
-            seedLink("brandx", u);
-            google.enqueuePage(new GoogleApiClient.SubscriptionsPage(List.of(
-                    new GoogleApiClient.Subscription("UC1", "A", null),
-                    new GoogleApiClient.Subscription("UC2", "B", null),
-                    new GoogleApiClient.Subscription("UC3", "C", null)), null));
-            google.newest.put("UC1", video("aaaaaaaaaaa"));
-            google.newest.put("UC2", null);
-            google.newest.put("UC3", video("ccccccccccc"));
-
-            assertThat(service.sync(principal(ISS_X, u, "tube")).block()).isEqualTo(3);
-            assertThat(subs.listForOwner("brandx", u).collectList().block())
-                    .extracting(TubeSubscription::latestVideoId)
-                    .containsExactly("aaaaaaaaaaa", null, "ccccccccccc");
-        }
-
-        @Test
-        void liked_comesFromGoogle_andNeedsAConnection() {
-            String u = user("liked");
-            assertThatThrownBy(() -> service.liked(principal(ISS_X, u, "tube"), null).block())
-                    .isInstanceOf(ApiException.class);
-            seedLink("brandx", u);
-            google.liked = new GoogleApiClient.VideosPage(List.of(video("aaaaaaaaaaa")), "next");
-            GoogleApiClient.VideosPage page = service.liked(principal(ISS_X, u, "tube"), null).block();
-            assertThat(page.items()).extracting(GoogleApiClient.Video::videoId).containsExactly("aaaaaaaaaaa");
-            assertThat(page.nextPageToken()).isEqualTo("next");
-        }
-    }
-
-    @Nested
     class ReauthRequired {
 
         @Test

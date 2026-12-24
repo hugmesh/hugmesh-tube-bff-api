@@ -151,49 +151,11 @@ class GoogleConnectControllerTest {
     @Test
     void authorize_allow_returnsConsentUrl() {
         when(useGate.assertCanUse(any())).thenReturn(Mono.empty());
-        when(connect.authorizeUrl(any(), any())).thenReturn(Mono.just(
+        when(connect.authorizeUrl(any())).thenReturn(Mono.just(
                 "https://accounts.google.com/o/oauth2/v2/auth?state=signed"));
         asTube().get().uri("/bff/tube/google-connect/authorize")
                 .exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.authorizeUrl")
                 .isEqualTo("https://accounts.google.com/o/oauth2/v2/auth?state=signed");
-    }
-
-    // ── back from Google: always My Tube, never a page of JSON ────────────────
-    private void comesBackAs(String query, String outcome) {
-        when(useGate.assertCanUse(any())).thenReturn(Mono.empty());
-        asTube().get().uri("/bff/tube/google-connect/callback" + query)
-                .exchange().expectStatus().isFound()
-                .expectHeader().valueEquals("Location", "/tube/my?youtube=" + outcome);
-    }
-
-    @Test
-    void callback_connected() {
-        when(connect.callback(any(), any(), any(), any())).thenReturn(Mono.just(new TubeGoogleLink("id-1",
-                "brandx", "alice", "x", "v1", "scope", Instant.now(), false, null)));
-        comesBackAs("?code=c&state=s", "connected");
-    }
-
-    @Test
-    void callback_cancelledAtGoogle_exchangesNothing() {
-        comesBackAs("?error=access_denied&state=s", "denied");
-        org.mockito.Mockito.verifyNoInteractions(connect);
-    }
-
-    @Test
-    void callback_badState_uncheckedYoutube_andGoogleDown() {
-        when(connect.callback(any(), any(), any(), any()))
-                .thenReturn(Mono.error(ApiException.forbidden("invalid OAuth state")),
-                        Mono.error(new GoogleConnectService.YoutubeNotAllowedException()),
-                        Mono.error(ApiException.badGateway("google token exchange failed")));
-        comesBackAs("?code=c&state=s", "expired");
-        comesBackAs("?code=c&state=s", "unticked");
-        comesBackAs("?code=c&state=s", "failed");
-    }
-
-    @Test
-    void callback_forbiddenWithoutTubeRole() {
-        asUserNoTube().get().uri("/bff/tube/google-connect/callback?code=c&state=s")
-                .exchange().expectStatus().isForbidden();
     }
 }
