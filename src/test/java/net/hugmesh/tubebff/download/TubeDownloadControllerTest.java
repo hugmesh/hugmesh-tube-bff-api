@@ -102,6 +102,30 @@ class TubeDownloadControllerTest {
                 .expectBody().jsonPath("$.jobs[0].state").isEqualTo("queued");
     }
 
+    // ── picked videos ─────────────────────────────────────────────────────────
+    private WebTestClient.ResponseSpec pick(String videos) {
+        return asTubeUser().post().uri("/bff/tube/downloads/videos")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .bodyValue("{\"videos\":" + videos + "}").exchange();
+    }
+
+    @Test
+    void enqueueVideos_queuesPickedOnes_andRefusesWhatIsNotAVideoId() {
+        when(useGate.assertCanUse(any())).thenReturn(Mono.empty());
+        when(service.enqueueVideos(any(), any())).thenReturn(Flux.just(job(DownloadJob.STATE_QUEUED)));
+        pick("[{\"videoId\":\"dQw4w9WgXcQ\",\"title\":\"Song\"}]").expectStatus().isOk()
+                .expectBody().jsonPath("$.jobs[0].state").isEqualTo("queued");
+        pick("[{\"videoId\":\"../../etc\"}]").expectStatus().isBadRequest();
+        pick("[]").expectStatus().isBadRequest();
+    }
+
+    @Test
+    void enqueueVideos_forbidden_whenUseGateDenies() {
+        when(useGate.assertCanUse(any()))
+                .thenReturn(Mono.error(ApiException.forbidden("tube use requires an active grant")));
+        pick("[{\"videoId\":\"dQw4w9WgXcQ\"}]").expectStatus().isForbidden();
+    }
+
     // ── unauthenticated ───────────────────────────────────────────────────────
     @Test
     void list_unauthenticated_is401() {

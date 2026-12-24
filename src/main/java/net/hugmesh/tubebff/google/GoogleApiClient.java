@@ -35,11 +35,12 @@ public interface GoogleApiClient {
      * long-lived REFRESH TOKEN. Only {@code youtube.readonly} is requested, so no Google
      * account id or email comes back (hugmesh-tube-bff-api#12).
      *
-     * @param code the authorization code from Google's consent redirect
+     * @param code        the authorization code from Google's consent redirect
+     * @param redirectUri the same return address the consent URL named
      * @return a {@code Mono} emitting the {@link TokenResponse}; errors on a non-2xx
      *         token response
      */
-    Mono<TokenResponse> exchangeCode(String code);
+    Mono<TokenResponse> exchangeCode(String code, String redirectUri);
 
     /**
      * Mint a short-lived access token from the stored refresh token. Used once per sync
@@ -102,6 +103,32 @@ public interface GoogleApiClient {
         @Override
         public List<Subscription> items() {
             return items == null ? null : Collections.unmodifiableList(items);
+        }
+    }
+
+    /**
+     * The newest upload of a channel, or empty when it has none (or hides them).
+     *
+     * @param accessToken a fresh access token
+     * @param channelId   the YouTube channel id
+     */
+    Mono<Video> latestUpload(String accessToken, String channelId);
+
+    /**
+     * One page of the videos the user liked, newest like first.
+     *
+     * @param accessToken a fresh access token
+     * @param pageToken   the page to read, or {@code null} for the first
+     */
+    Mono<VideosPage> listLiked(String accessToken, String pageToken);
+
+    /** A YouTube video as shown in a list. */
+    record Video(String videoId, String title, String channelId, String channelTitle, String thumbnailUrl) {}
+
+    /** A page of {@link Video}s; {@code nextPageToken} is null on the last one. */
+    record VideosPage(List<Video> items, String nextPageToken) {
+        public VideosPage {
+            items = items == null ? List.of() : List.copyOf(items);
         }
     }
 }

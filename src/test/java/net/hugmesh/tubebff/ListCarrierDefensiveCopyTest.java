@@ -79,7 +79,7 @@ class ListCarrierDefensiveCopyTest {
     }
 
     private static TubeGoogleDto.Subscription subscription(String channelId) {
-        return new TubeGoogleDto.Subscription(channelId, "title", "https://example.invalid/t.png", Instant.EPOCH);
+        return new TubeGoogleDto.Subscription(channelId, "title", "https://example.invalid/t.png", Instant.EPOCH, null, null);
     }
 
     private static GoogleApiClient.Subscription pageItem(String channelId) {

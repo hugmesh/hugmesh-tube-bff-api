@@ -555,6 +555,65 @@
         }
       }
     },
+    "/bff/tube/downloads/videos" : {
+      "post" : {
+        "tags" : [ "Tube Downloads" ],
+        "summary" : "Queue picked YouTube videos for the calling user (deduped; skipped when the storage budget is full). Owner + brand server-derived. Default-deny use enforced first.",
+        "operationId" : "enqueueVideos",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PickedVideos"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The new (or existing) jobs for those videos",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobList"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Not a YouTube video id, or too many at once",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobList"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobList"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "No active use grant or active ban",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/bff/tube/admin/storage-budget" : {
       "get" : {
         "tags" : [ "Tube Storage Budget (admin)" ],
@@ -1033,6 +1092,73 @@
         }
       }
     },
+    "/bff/tube/subscriptions/liked" : {
+      "get" : {
+        "tags" : [ "Tube Subscriptions" ],
+        "summary" : "The current user's liked YouTube videos, one page at a time, read live from Google and never stored. Use-gated + owner-scoped.",
+        "operationId" : "listLikedVideos",
+        "parameters" : [ {
+          "name" : "pageToken",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of liked videos",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LikedVideos"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LikedVideos"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "No tube_access grant, brand unresolvable, or reauth_required",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LikedVideos"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "No live Google connection (connect first)",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LikedVideos"
+                }
+              }
+            }
+          },
+          "502" : {
+            "description" : "Google API call failed",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LikedVideos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/bff/tube/media/verify" : {
       "get" : {
         "tags" : [ "Tube Media Signing" ],
@@ -1200,83 +1326,36 @@
     "/bff/tube/google-connect/callback" : {
       "get" : {
         "tags" : [ "Tube Google Connect" ],
-        "summary" : "Google's OAuth redirect target: verify the signed state, exchange the code, AES-256-GCM-encrypt + store the refresh token. The state binds the principal (the callback hop carries no bearer of its own). Use-gated + owner-scoped.",
+        "summary" : "Google's OAuth redirect target: verify the signed state, exchange the code, AES-256-GCM-encrypt + store the refresh token, then send the browser back to My Tube with the outcome. Use-gated + owner-scoped.",
         "operationId" : "googleConnectCallback",
         "parameters" : [ {
           "name" : "code",
           "in" : "query",
-          "required" : true,
+          "required" : false,
           "schema" : {
             "type" : "string"
           }
         }, {
           "name" : "state",
           "in" : "query",
-          "required" : true,
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "error",
+          "in" : "query",
+          "required" : false,
           "schema" : {
             "type" : "string"
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "Connection established; display-safe status returned",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ConnectStatus"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "Missing or blank authorization code",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ConnectStatus"
-                }
-              }
-            }
+          "302" : {
+            "description" : "Back to My Tube, with the outcome in ?youtube="
           },
           "401" : {
-            "description" : "Missing or invalid JWT",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ConnectStatus"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "Invalid/expired/cross-principal state, or no active tube_access grant",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ConnectStatus"
-                }
-              }
-            }
-          },
-          "502" : {
-            "description" : "Google token exchange failed",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ConnectStatus"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "Unexpected server error",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ConnectStatus"
-                }
-              }
-            }
+            "description" : "Missing or invalid JWT"
           }
         }
       }
@@ -1617,6 +1696,41 @@
           }
         }
       },
+      "PickedVideo" : {
+        "required" : [ "videoId" ],
+        "type" : "object",
+        "properties" : {
+          "videoId" : {
+            "minLength" : 1,
+            "pattern" : "[A-Za-z0-9_-]{11}",
+            "type" : "string"
+          },
+          "channelId" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "title" : {
+            "maxLength" : 1024,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "PickedVideos" : {
+        "required" : [ "videos" ],
+        "type" : "object",
+        "properties" : {
+          "videos" : {
+            "maxItems" : 50,
+            "minItems" : 0,
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PickedVideo"
+            }
+          }
+        }
+      },
       "BudgetRequest" : {
         "required" : [ "userSubject" ],
         "type" : "object",
@@ -1756,6 +1870,12 @@
           "syncedAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "latestVideoId" : {
+            "type" : "string"
+          },
+          "latestVideoTitle" : {
+            "type" : "string"
           }
         }
       },
@@ -1767,6 +1887,40 @@
             "items" : {
               "$ref" : "#/components/schemas/Subscription"
             }
+          }
+        }
+      },
+      "LikedVideo" : {
+        "type" : "object",
+        "properties" : {
+          "videoId" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "channelId" : {
+            "type" : "string"
+          },
+          "channelTitle" : {
+            "type" : "string"
+          },
+          "thumbnailUrl" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LikedVideos" : {
+        "type" : "object",
+        "properties" : {
+          "videos" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LikedVideo"
+            }
+          },
+          "nextPageToken" : {
+            "type" : "string"
           }
         }
       },

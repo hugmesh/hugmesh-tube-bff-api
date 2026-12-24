@@ -37,7 +37,9 @@ public record TubeSubscription(
         @Column("channel_id") String channelId,
         @Column("channel_title") String channelTitle,
         @Column("thumbnail_url") String thumbnailUrl,
-        @Column("synced_at") Instant syncedAt) implements Persistable<String> {
+        @Column("synced_at") Instant syncedAt,
+        @Column("latest_video_id") String latestVideoId,
+        @Column("latest_video_title") String latestVideoTitle) implements Persistable<String> {
 
     @Override
     public String getId() {

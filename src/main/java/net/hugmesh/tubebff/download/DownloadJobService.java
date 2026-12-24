@@ -7,6 +7,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+
+import java.util.List;
 import net.hugmesh.commons.security.DomainRegistry;
 import net.hugmesh.tubebff.security.PrincipalDomain;
 
@@ -102,6 +104,21 @@ public class DownloadJobService {
                                         s.latestVideoTitle(), domain))
                         .doOnComplete(() -> log.info("[tube-download] enqueueFromSubscriptions "
                                 + "for {} (domain={}, full={})", subject, domain, full)));
+    }
+
+    /**
+     * Queue the videos the user picked, under the same rules as
+     * {@link #enqueueFromSubscriptions}: once per video, {@code skipped} when storage is full.
+     *
+     * @param auth   the authenticated user's JWT; subject + domain derived server-side
+     * @param videos the picked videos (validated at the HTTP boundary)
+     */
+    public Flux<DownloadJob> enqueueVideos(Authentication auth, List<TubeDownloadDto.PickedVideo> videos) {
+        Owner o = owner(auth);
+        return usage.isFull(o.subject(), o.domain()).flatMapMany(full -> Flux.fromIterable(videos)
+                .concatMap(v -> full
+                        ? jobs.enqueueSkipped(o.subject(), v.channelId(), v.videoId(), v.title(), o.domain())
+                        : jobs.enqueue(o.subject(), v.channelId(), v.videoId(), v.title(), o.domain())));
     }
 
     // ── INTERNAL worker seam (workerId, NOT a user JWT) ────────────────────────

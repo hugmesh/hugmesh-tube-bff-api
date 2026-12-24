@@ -101,7 +101,7 @@ class TubeSubscriptionsControllerTest {
         when(useGate.assertCanUse(any())).thenReturn(Mono.empty());
         when(sync.list(any())).thenReturn(Flux.just(
                 new TubeSubscription("id-1", "brandx", "alice", "chan-1", "Cooking", "thumb",
-                        Instant.now())));
+                        Instant.now(), "aaaaaaaaaaa", "Soup")));
         asTube().get().uri("/bff/tube/subscriptions")
                 .exchange().expectStatus().isOk()
                 .expectBody()

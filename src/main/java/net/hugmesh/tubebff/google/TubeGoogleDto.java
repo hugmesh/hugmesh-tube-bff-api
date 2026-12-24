@@ -24,6 +24,7 @@ import java.util.List;
  *   Subscription     — one subscribed channel (channelId/title/thumbnail/syncedAt)
  *   SubscriptionList — { "subscriptions": [...] }
  *   SyncResult       — { "synced": N }  (channels UPSERTed)
+ *   LikedVideos      — { "videos": [...], "nextPageToken": "..." }  (read live, never stored)
  * </pre>
  *
  * @see GoogleConnectController
@@ -67,7 +68,7 @@ public final class TubeGoogleDto {
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Subscription(String channelId, String channelTitle, String thumbnailUrl,
-                               Instant syncedAt) {
+                               Instant syncedAt, String latestVideoId, String latestVideoTitle) {
 
         /**
          * Project a {@link TubeSubscription} to its wire shape.
@@ -76,7 +77,8 @@ public final class TubeGoogleDto {
          * @return a new {@code Subscription}
          */
         public static Subscription of(TubeSubscription s) {
-            return new Subscription(s.channelId(), s.channelTitle(), s.thumbnailUrl(), s.syncedAt());
+            return new Subscription(s.channelId(), s.channelTitle(), s.thumbnailUrl(), s.syncedAt(),
+                    s.latestVideoId(), s.latestVideoTitle());
         }
     }
 
@@ -100,4 +102,22 @@ public final class TubeGoogleDto {
     /** Sync result — the number of channels UPSERTed in this sync cycle. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record SyncResult(int synced) {}
+
+    /** One of the videos the user liked on YouTube. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record LikedVideo(String videoId, String title, String channelId, String channelTitle,
+                             String thumbnailUrl) {}
+
+    /** A page of liked videos; {@code nextPageToken} is null on the last one. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record LikedVideos(List<LikedVideo> videos, String nextPageToken) {
+        public LikedVideos {
+            videos = videos == null ? List.of() : List.copyOf(videos);
+        }
+
+        static LikedVideos of(GoogleApiClient.VideosPage page) {
+            return new LikedVideos(page.items().stream().map(v -> new LikedVideo(v.videoId(), v.title(),
+                    v.channelId(), v.channelTitle(), v.thumbnailUrl())).toList(), page.nextPageToken());
+        }
+    }
 }

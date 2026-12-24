@@ -79,4 +79,10 @@ public class TubeSubscriptionRepository {
                         Instant.now())
                 .thenReturn(1L);
     }
+
+    /** Record the newest video of a channel the owner already has. */
+    public Mono<Long> newestVideo(String domain, String userSubject, String channelId,
+                                  String videoId, String title) {
+        return repo.newestVideo(domain, userSubject, channelId, videoId, title == null ? "" : title);
+    }
 }
