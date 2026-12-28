@@ -16,9 +16,6 @@
     "name" : "Tube Subscriptions",
     "description" : "List + sync a user's subscribed YouTube channels. Gated by the tube_access use overlay (TubeAccessGuard) + owner-scope (server-derived subject+brand, fail-closed). A failed refresh sets reauth_required and STOPS the sync."
   }, {
-    "name" : "Tube Imports",
-    "description" : "The member's liked videos and own uploads imported from their connected YouTube. Refreshed when Google is connected and on Re-sync; removed when Google is disconnected. Use-gated + owner-scoped."
-  }, {
     "name" : "Tube Google Connect",
     "description" : "Connect/callback/disconnect a user's Google (youtube.readonly) account. Gated by the tube_access use overlay (TubeAccessGuard) + owner-scope (server-derived subject+brand, fail-closed). The refresh token is AES-256-GCM-encrypted at rest and NEVER returned."
   }, {
@@ -33,6 +30,9 @@
   }, {
     "name" : "Tube Media Signing",
     "description" : "Short-TTL HMAC-signed media URLs for the tube-media Nginx sidecar. Owner two-wall: ROLE_TUBE at gateway (wall 1) + path owner==jwt.subject (wall 2). Signed URL binds user, domain, path, and expiry; TTL = 5 min."
+  }, {
+    "name" : "Tube Imports",
+    "description" : "The member's liked videos and own uploads imported from their connected YouTube. Refreshed when Google is connected and on Re-sync; removed when Google is disconnected. Use-gated + owner-scoped."
   }, {
     "name" : "Tube Download Worker (internal)",
     "description" : "INTERNAL claim/report seam for the future yt-dlp downloader CronJob. ROLE_TUBE_WORKER (service principal) ONLY — NOT reachable by ROLE_TUBE users or any human role."
@@ -100,75 +100,6 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/SyncResult"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/bff/tube/imports/sync" : {
-      "post" : {
-        "tags" : [ "Tube Imports" ],
-        "summary" : "Re-sync the current user's liked videos and own uploads from YouTube: new ones are added, ones no longer liked or uploaded are removed. A failed refresh marks reauth_required and STOPS. Use-gated + owner-scoped.",
-        "operationId" : "resyncImportedVideos",
-        "responses" : {
-          "200" : {
-            "description" : "Re-sync done; returns how many of each there are now",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportResult"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "Missing or invalid JWT",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportResult"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "No tube_access grant, brand unresolvable, or reauth_required",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportResult"
-                }
-              }
-            }
-          },
-          "409" : {
-            "description" : "No live Google connection (connect first)",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportResult"
-                }
-              }
-            }
-          },
-          "502" : {
-            "description" : "Google API call failed",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportResult"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "Unexpected server error",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportResult"
                 }
               }
             }
@@ -475,6 +406,75 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/JobList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bff/tube/imports/sync" : {
+      "post" : {
+        "tags" : [ "Tube Imports" ],
+        "summary" : "Re-sync the current user's liked videos and own uploads from YouTube: new ones are added, ones no longer liked or uploaded are removed. A failed refresh marks reauth_required and STOPS. Use-gated + owner-scoped.",
+        "operationId" : "resyncImportedVideos",
+        "responses" : {
+          "200" : {
+            "description" : "Re-sync done; returns how many of each there are now",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "No tube_access grant, brand unresolvable, or reauth_required",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "No live Google connection (connect first)",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "502" : {
+            "description" : "Google API call failed",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Unexpected server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportResult"
                 }
               }
             }
@@ -1164,55 +1164,6 @@
         }
       }
     },
-    "/bff/tube/imports" : {
-      "get" : {
-        "tags" : [ "Tube Imports" ],
-        "summary" : "The current user's imported YouTube videos (liked and own uploads), from the local store with no call to Google. Use-gated + owner-scoped.",
-        "operationId" : "listImportedVideos",
-        "responses" : {
-          "200" : {
-            "description" : "Liked videos and own uploads (empty before the first import)",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportedVideoList"
-                }
-              }
-            }
-          },
-          "401" : {
-            "description" : "Missing or invalid JWT",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportedVideoList"
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "No active tube_access grant or brand unresolvable",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportedVideoList"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "Unexpected server error",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportedVideoList"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/bff/tube/subscriptions/liked" : {
       "get" : {
         "tags" : [ "Tube Subscriptions" ],
@@ -1388,6 +1339,55 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/SignedUrl"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bff/tube/imports" : {
+      "get" : {
+        "tags" : [ "Tube Imports" ],
+        "summary" : "The current user's imported YouTube videos (liked and own uploads), from the local store with no call to Google. Use-gated + owner-scoped.",
+        "operationId" : "listImportedVideos",
+        "responses" : {
+          "200" : {
+            "description" : "Liked videos and own uploads (empty before the first import)",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportedVideoList"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid JWT",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportedVideoList"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "No active tube_access grant or brand unresolvable",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportedVideoList"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Unexpected server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportedVideoList"
                 }
               }
             }
@@ -1631,19 +1631,6 @@
           }
         }
       },
-      "ImportResult" : {
-        "type" : "object",
-        "properties" : {
-          "liked" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "uploads" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        }
-      },
       "HoldRequest" : {
         "required" : [ "path" ],
         "type" : "object",
@@ -1809,6 +1796,19 @@
             "items" : {
               "$ref" : "#/components/schemas/Job"
             }
+          }
+        }
+      },
+      "ImportResult" : {
+        "type" : "object",
+        "properties" : {
+          "liked" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "uploads" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -2024,47 +2024,6 @@
           }
         }
       },
-      "ImportedVideo" : {
-        "type" : "object",
-        "properties" : {
-          "videoId" : {
-            "type" : "string"
-          },
-          "title" : {
-            "type" : "string"
-          },
-          "channelId" : {
-            "type" : "string"
-          },
-          "channelTitle" : {
-            "type" : "string"
-          },
-          "thumbnailUrl" : {
-            "type" : "string"
-          },
-          "importedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          }
-        }
-      },
-      "ImportedVideoList" : {
-        "type" : "object",
-        "properties" : {
-          "liked" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/ImportedVideo"
-            }
-          },
-          "uploads" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/ImportedVideo"
-            }
-          }
-        }
-      },
       "LikedVideo" : {
         "type" : "object",
         "properties" : {
@@ -2108,6 +2067,47 @@
           "expiresAt" : {
             "type" : "string",
             "format" : "date-time"
+          }
+        }
+      },
+      "ImportedVideo" : {
+        "type" : "object",
+        "properties" : {
+          "videoId" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "channelId" : {
+            "type" : "string"
+          },
+          "channelTitle" : {
+            "type" : "string"
+          },
+          "thumbnailUrl" : {
+            "type" : "string"
+          },
+          "importedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ImportedVideoList" : {
+        "type" : "object",
+        "properties" : {
+          "liked" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ImportedVideo"
+            }
+          },
+          "uploads" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ImportedVideo"
+            }
           }
         }
       },
