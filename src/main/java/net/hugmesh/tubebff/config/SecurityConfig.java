@@ -190,6 +190,7 @@ public class SecurityConfig {
         // Declared BEFORE the /bff/tube/** floor so this ROLE_TUBE rule wins for these.
         ex.pathMatchers("/bff/tube/google-connect/**").hasRole("TUBE");
         ex.pathMatchers("/bff/tube/subscriptions/**").hasRole("TUBE");
+        ex.pathMatchers("/bff/tube/imports/**").hasRole("TUBE");
         // The media-token VERIFY endpoint is the tube-media nginx sidecar's auth_request
         // target — a PUBLIC, constant-time HMAC+expiry check (the signed token IS the
         // credential; the internal subrequest carries NO JWT). It returns only 200/403 with

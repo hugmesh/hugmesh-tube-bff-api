@@ -174,6 +174,17 @@ sidecar calls inside the pod.
 - `GET /bff/tube/subscriptions` · `POST /bff/tube/subscriptions/sync`
   (`ROLE_TUBE` path gate + a live `use` grant; SUPERADMIN exempt from the grant check)
 
+**Imported YouTube videos** — `google/TubeImportsController`, `google/VideoImportService`
+(hugmesh-generator#1669 item 2)
+- `GET /bff/tube/imports`: the member's liked videos and own uploads, from the store
+  (`{liked:[...], uploads:[...]}`, each newest first)
+- `POST /bff/tube/imports/sync`: Re-sync. Reads the liked list and the channel's uploads
+  playlist again (up to 20 pages of each), adds new ones and drops ones no longer there.
+- The import also runs right after a successful Google connect, and `POST
+  /bff/tube/google-connect/disconnect` removes all of the member's imports. Nothing runs in
+  the background. Rows are references (id, title, channel, thumbnail); no file is copied.
+  (`ROLE_TUBE` path gate + a live `use` grant, owner-scoped)
+
 **Media signing** — `media/TubeMediaController`
 - `GET /bff/tube/media/sign` — authenticated + a live `use` grant (checked first). Owner
   two-wall: the path `sub` must equal the caller's JWT subject and brand. Returns a signed
@@ -307,6 +318,11 @@ grant-and-queue-only. The list below mirrors the comment block in
   account id or email, and both columns were always `NULL`. Asking for `openid email` as
   well would widen every user's consent screen, so the minimum scope stays and the columns
   go (#12). `GET /bff/tube/google-connect/status` no longer has a `googleEmail` field.
+- **012 `tube-imported-video`** — `tube_imported_video`: the liked videos (`source=liked`)
+  and own uploads (`source=upload`) imported from a member's YouTube. UNIQUE `(domain,
+  user_subject, source, video_id)`; each refresh stamps `seen_at` and deletes that source's
+  older rows. `domain` has no `'default'` default, so 009 has nothing to re-stamp here
+  (hugmesh-generator#1669).
 
 ## CI
 

@@ -61,6 +61,7 @@ class SecurityConfigPathGateSliceTest extends SecuritySliceSupport {
         @GetMapping("/bff/tube/admin/grant")         Mono<String> admin()      { return Mono.just("ok"); }
         @GetMapping("/bff/tube/google-connect/start")Mono<String> connect()    { return Mono.just("ok"); }
         @GetMapping("/bff/tube/subscriptions/list")  Mono<String> subs()       { return Mono.just("ok"); }
+        @GetMapping("/bff/tube/imports")             Mono<String> imports()    { return Mono.just("ok"); }
         @GetMapping("/bff/tube/view/me")             Mono<String> floor()      { return Mono.just("ok"); }
         @GetMapping("/actuator/health")              Mono<String> health()     { return Mono.just("UP"); }
     }
@@ -115,6 +116,7 @@ class SecurityConfigPathGateSliceTest extends SecuritySliceSupport {
         getAnon("/bff/tube/admin/grant").expectStatus().isUnauthorized();
         getAnon("/bff/tube/google-connect/start").expectStatus().isUnauthorized();
         getAnon("/bff/tube/subscriptions/list").expectStatus().isUnauthorized();
+        getAnon("/bff/tube/imports").expectStatus().isUnauthorized();
         getAnon("/bff/tube/view/me").expectStatus().isUnauthorized();
     }
 
@@ -157,6 +159,12 @@ class SecurityConfigPathGateSliceTest extends SecuritySliceSupport {
         // A plain user (only the ROLE_USER floor) lacks ROLE_TUBE -> 403.
         get("/bff/tube/google-connect/start", "somethingelse").expectStatus().isForbidden();
         get("/bff/tube/subscriptions/list", "somethingelse").expectStatus().isForbidden();
+    }
+
+    @Test
+    void imports_requireRoleTube() {
+        get("/bff/tube/imports", "tube").expectStatus().isOk();
+        get("/bff/tube/imports", "somethingelse").expectStatus().isForbidden();
     }
 
     // ---- /bff/tube/** floor -> authenticated ----------------------------------------

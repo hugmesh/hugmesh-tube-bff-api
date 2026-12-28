@@ -89,7 +89,8 @@ public class SubscriptionsSyncService {
                                 .flatMap(n -> newestVideos(o, token).thenReturn(n))));
     }
 
-    private Mono<String> accessToken(PersonalOwner.Owner o) {
+    /** A fresh access token for the owner's live link (shared with {@link VideoImportService}). */
+    Mono<String> accessToken(PersonalOwner.Owner o) {
         return links.findLive(o.domain(), o.subject())
                 .switchIfEmpty(Mono.error(ApiException.conflict(
                         "no Google connection; connect first")))

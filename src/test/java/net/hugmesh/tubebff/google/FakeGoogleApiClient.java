@@ -33,6 +33,15 @@ class FakeGoogleApiClient implements GoogleApiClient {
     /** channel id -> its newest video; a channel mapped to null answers with an error. */
     final Map<String, Video> newest = new HashMap<>();
     VideosPage liked = new VideosPage(List.of(), null);
+    /** Liked pages handed out in order, by page token (null = first); empty = {@link #liked}. */
+    final Map<String, VideosPage> likedPages = new HashMap<>();
+    /** The member's uploads playlist id; null = the account has no channel. */
+    String uploadsPlaylist = null;
+    /** Uploads pages by page token (null = first). */
+    final Map<String, VideosPage> uploadPages = new HashMap<>();
+    /** When set, the uploads page read fails (YouTube refuses part-way). */
+    boolean failUploads = false;
+    final AtomicInteger likedCalls = new AtomicInteger();
 
     private final Deque<SubscriptionsPage> pages = new ArrayDeque<>();
 
@@ -79,6 +88,25 @@ class FakeGoogleApiClient implements GoogleApiClient {
 
     @Override
     public Mono<VideosPage> listLiked(String accessToken, String pageToken) {
-        return Mono.just(liked);
+        likedCalls.incrementAndGet();
+        if (likedPages.isEmpty()) {
+            return Mono.just(liked);
+        }
+        return Mono.justOrEmpty(likedPages.get(pageToken))
+                .defaultIfEmpty(new VideosPage(List.of(), null));
+    }
+
+    @Override
+    public Mono<String> myUploadsPlaylist(String accessToken) {
+        return Mono.justOrEmpty(uploadsPlaylist);
+    }
+
+    @Override
+    public Mono<VideosPage> listPlaylist(String accessToken, String playlistId, String pageToken) {
+        if (failUploads) {
+            return Mono.error(new RuntimeException("quotaExceeded"));
+        }
+        return Mono.justOrEmpty(uploadPages.get(pageToken))
+                .defaultIfEmpty(new VideosPage(List.of(), null));
     }
 }

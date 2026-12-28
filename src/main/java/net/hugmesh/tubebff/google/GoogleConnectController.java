@@ -77,13 +77,16 @@ public class GoogleConnectController {
     private final GoogleConnectService connect;
     private final TubeGoogleLinkRepository links;
     private final PersonalOwner owner;
+    private final VideoImportService imports;
 
     public GoogleConnectController(TubeAccessGuard useGate, GoogleConnectService connect,
-                                   TubeGoogleLinkRepository links, PersonalOwner owner) {
+                                   TubeGoogleLinkRepository links, PersonalOwner owner,
+                                   VideoImportService imports) {
         this.useGate = useGate;
         this.connect = connect;
         this.links = links;
         this.owner = owner;
+        this.imports = imports;
     }
 
     /**
@@ -155,8 +158,8 @@ public class GoogleConnectController {
      */
     @Operation(operationId = "googleConnectCallback",
             summary = "Google's OAuth redirect target: verify the signed state, exchange "
-            + "the code, AES-256-GCM-encrypt + store the refresh token, then send the browser back to "
-            + "My Tube with the outcome. Use-gated + owner-scoped.")
+            + "the code, AES-256-GCM-encrypt + store the refresh token, import the liked videos and "
+            + "own uploads, then send the browser back to My Tube with the outcome. Use-gated + owner-scoped.")
     @ApiResponses({
         @ApiResponse(responseCode = "302", description = "Back to My Tube, with the outcome in ?youtube="),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT")
@@ -172,6 +175,7 @@ public class GoogleConnectController {
                 .then(Mono.defer(() -> error != null && !error.isBlank()
                         ? Mono.just("denied")
                         : connect.callback(code, state, auth, exchange.getRequest().getURI())
+                                .then(importOnLink(auth))
                                 .thenReturn("connected")))
                 .onErrorResume(ApiException.class, e -> {
                     log.warn("[tube-google] connecting failed: {}", e.getMessage());
@@ -179,6 +183,18 @@ public class GoogleConnectController {
                 })
                 .map(outcome -> ResponseEntity.status(HttpStatus.FOUND)
                         .location(URI.create(MY_TUBE + "?youtube=" + outcome)).build());
+    }
+
+    /**
+     * Connecting Google is one of the two moments the import runs (the other is Re-sync).
+     * The link is already stored, so an import that fails here (YouTube's daily allowance,
+     * the API switched off) only leaves the list empty until the member presses Re-sync.
+     */
+    private Mono<Void> importOnLink(Authentication auth) {
+        return Mono.defer(() -> imports.resync(auth))
+                .doOnError(e -> log.warn("[tube-google] importing after connect failed: {}", e.getMessage()))
+                .onErrorResume(e -> Mono.empty())
+                .then();
     }
 
     private static String outcome(ApiException e) {
@@ -198,8 +214,9 @@ public class GoogleConnectController {
      * @return a {@code Mono} emitting 200 with {@code connected=false}
      */
     @Operation(operationId = "googleDisconnect",
-            summary = "Disconnect: best-effort revoke the token at Google, then "
-            + "soft-revoke the connection (audit-retained). Use-gated + owner-scoped.")
+            summary = "Disconnect: best-effort revoke the token at Google, "
+            + "soft-revoke the connection (audit-retained), then remove the imported videos. "
+            + "Use-gated + owner-scoped.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Disconnected (or was already disconnected)"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT"),
@@ -211,6 +228,7 @@ public class GoogleConnectController {
     public Mono<ResponseEntity<TubeGoogleDto.ConnectStatus>> disconnect(Authentication auth) {
         return useGate.assertCanUse(auth)
                 .then(Mono.defer(() -> connect.disconnect(auth)))   // gated
+                .then(Mono.defer(() -> imports.removeAll(auth)))    // unlink removes the imports
                 .thenReturn(ResponseEntity.ok(new TubeGoogleDto.ConnectStatus(
                         false, null, null, false)));
     }

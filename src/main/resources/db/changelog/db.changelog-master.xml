@@ -67,4 +67,7 @@
     <!-- 011: drop the never-populated Google account id/email columns
          (hugmesh-tube-bff-api#12). -->
     <include file="db/changelog/011-drop-tube-google-link-identity.xml"/>
+    <!-- 012: liked videos and own uploads imported from a member's YouTube
+         (hugmesh-generator#1669 item 2). -->
+    <include file="db/changelog/012-tube-imported-video.xml"/>
 </databaseChangeLog>

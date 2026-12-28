@@ -25,6 +25,9 @@ import java.util.List;
  *   SubscriptionList — { "subscriptions": [...] }
  *   SyncResult       — { "synced": N }  (channels UPSERTed)
  *   LikedVideos      — { "videos": [...], "nextPageToken": "..." }  (read live, never stored)
+ *   ImportedVideo    — one liked video or own upload imported from YouTube
+ *   ImportedVideoList — { "liked": [...], "uploads": [...] }
+ *   ImportResult     — { "liked": N, "uploads": M }  (after a Re-sync)
  * </pre>
  *
  * @see GoogleConnectController
@@ -120,4 +123,36 @@ public final class TubeGoogleDto {
                     v.channelId(), v.channelTitle(), v.thumbnailUrl())).toList(), page.nextPageToken());
         }
     }
+
+    /** One video imported from the member's YouTube: a reference, never a copied file. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ImportedVideo(String videoId, String title, String channelId, String channelTitle,
+                                String thumbnailUrl, Instant importedAt) {
+
+        static ImportedVideo of(TubeImportedVideo v) {
+            return new ImportedVideo(v.videoId(), v.title(), v.channelId(), v.channelTitle(),
+                    v.thumbnailUrl(), v.importedAt());
+        }
+    }
+
+    /** {@code GET /bff/tube/imports}: the liked videos and the own uploads, each newest first. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ImportedVideoList(List<ImportedVideo> liked, List<ImportedVideo> uploads) {
+        public ImportedVideoList {
+            liked = liked == null ? List.of() : List.copyOf(liked);
+            uploads = uploads == null ? List.of() : List.copyOf(uploads);
+        }
+
+        static ImportedVideoList of(List<TubeImportedVideo> rows) {
+            return new ImportedVideoList(
+                    rows.stream().filter(r -> TubeImportedVideo.SOURCE_LIKED.equals(r.source()))
+                            .map(ImportedVideo::of).toList(),
+                    rows.stream().filter(r -> TubeImportedVideo.SOURCE_UPLOAD.equals(r.source()))
+                            .map(ImportedVideo::of).toList());
+        }
+    }
+
+    /** {@code POST /bff/tube/imports/sync}: how many of each the member has after it. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ImportResult(int liked, int uploads) {}
 }
