@@ -15,6 +15,7 @@ import net.hugmesh.tubebff.media.TubeMediaHold;
 import net.hugmesh.tubebff.media.TubeMediaHoldDto;
 import net.hugmesh.tubebff.google.TubeGoogleDto;
 import net.hugmesh.tubebff.google.TubeGoogleLink;
+import net.hugmesh.tubebff.google.TubeImportedVideo;
 
 /**
  * GraalVM native-image / AOT reachability hints for the bits the static analyzer
@@ -55,6 +56,12 @@ public class NativeHintsConfig {
                     .registerType(TubeGoogleDto.Subscription.class, dtoCategories())
                     .registerType(TubeGoogleDto.SubscriptionList.class, dtoCategories())
                     .registerType(TubeGoogleDto.SyncResult.class, dtoCategories())
+                    .registerType(TubeGoogleDto.LikedVideo.class, dtoCategories())
+                    .registerType(TubeGoogleDto.LikedVideos.class, dtoCategories())
+                    .registerType(TubeGoogleDto.ImportedVideo.class, dtoCategories())
+                    .registerType(TubeGoogleDto.ImportedVideoList.class, dtoCategories())
+                    .registerType(TubeGoogleDto.ImportResult.class, dtoCategories())
+                    .registerType(TubeImportedVideo.class, dtoCategories())
                     .registerType(TubeGoogleLink.class, dtoCategories())
                     // PR4 — the download work-queue + content model JSON/entity records.
                     .registerType(TubeDownloadDto.Job.class, dtoCategories())

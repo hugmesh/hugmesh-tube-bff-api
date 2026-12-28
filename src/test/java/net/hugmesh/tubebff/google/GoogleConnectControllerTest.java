@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -19,6 +20,8 @@ import net.hugmesh.tubebff.web.ApiExceptionHandler;
 import java.time.Instant;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.springSecurity;
@@ -61,6 +64,7 @@ class GoogleConnectControllerTest {
     @MockitoBean GoogleConnectService connect;
     @MockitoBean TubeGoogleLinkRepository links;
     @MockitoBean PersonalOwner owner;
+    @MockitoBean VideoImportService imports;
     @MockitoBean ReactiveJwtDecoder jwtDecoder;
 
     private WebTestClient asTube() {
@@ -171,7 +175,49 @@ class GoogleConnectControllerTest {
     void callback_connected() {
         when(connect.callback(any(), any(), any(), any())).thenReturn(Mono.just(new TubeGoogleLink("id-1",
                 "brandx", "alice", "x", "v1", "scope", Instant.now(), false, null)));
+        when(imports.resync(any(Authentication.class)))
+                .thenReturn(Mono.just(new VideoImportService.Result(2, 1)));
         comesBackAs("?code=c&state=s", "connected");
+        // Linking is one of the two moments the import runs (#1669 item 2).
+        verify(imports).resync(any(Authentication.class));
+    }
+
+    @Test
+    void callback_connected_evenWhenTheImportFails() {
+        when(connect.callback(any(), any(), any(), any())).thenReturn(Mono.just(new TubeGoogleLink("id-1",
+                "brandx", "alice", "x", "v1", "scope", Instant.now(), false, null)));
+        when(imports.resync(any(Authentication.class)))
+                .thenReturn(Mono.error(ApiException.badGateway("quota")));
+        // The link is stored; the member can press Re-sync later.
+        comesBackAs("?code=c&state=s", "connected");
+    }
+
+    @Test
+    void callback_thatFails_importsNothing() {
+        when(connect.callback(any(), any(), any(), any()))
+                .thenReturn(Mono.error(ApiException.forbidden("invalid OAuth state")));
+        comesBackAs("?code=c&state=s", "expired");
+        verifyNoInteractions(imports);
+    }
+
+    @Test
+    void disconnect_removesTheImportedVideos() {
+        when(useGate.assertCanUse(any())).thenReturn(Mono.empty());
+        when(connect.disconnect(any())).thenReturn(Mono.empty());
+        when(imports.removeAll(any())).thenReturn(Mono.just(3L));
+        asTube().post().uri("/bff/tube/google-connect/disconnect")
+                .exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.connected").isEqualTo(false);
+        verify(imports).removeAll(any());
+    }
+
+    @Test
+    void disconnect_useGateDenies_removesNothing() {
+        when(useGate.assertCanUse(any())).thenReturn(Mono.error(
+                ApiException.forbidden("tube use requires an active grant (default-deny)")));
+        asTube().post().uri("/bff/tube/google-connect/disconnect")
+                .exchange().expectStatus().isForbidden();
+        verifyNoInteractions(imports);
     }
 
     @Test

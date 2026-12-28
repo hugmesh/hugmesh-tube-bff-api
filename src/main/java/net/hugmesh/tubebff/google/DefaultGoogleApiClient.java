@@ -236,6 +236,57 @@ public class DefaultGoogleApiClient implements GoogleApiClient {
                         .toList(), str(body, "nextPageToken")));
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>{@code channels.list?part=contentDetails&mine=true}: the first channel's
+     * {@code contentDetails.relatedPlaylists.uploads}. One unit of the daily allowance.
+     */
+    @Override
+    public Mono<String> myUploadsPlaylist(String accessToken) {
+        URI uri = UriComponentsBuilder.fromUriString(YOUTUBE + "channels")
+                .queryParam("part", "contentDetails")
+                .queryParam("mine", "true")
+                .encode().build().toUri();
+        return youtube(uri, accessToken, "channel")
+                .flatMap(body -> Mono.justOrEmpty(items(body).stream()
+                        .map(item -> str(map(map(item, "contentDetails"), "relatedPlaylists"), "uploads"))
+                        .filter(id -> id != null && !id.isBlank())
+                        .findFirst()));
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>{@code playlistItems.list?part=snippet&maxResults=50}. An entry whose video is
+     * gone (no {@code resourceId.videoId}) is left out.
+     */
+    @Override
+    public Mono<VideosPage> listPlaylist(String accessToken, String playlistId, String pageToken) {
+        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(YOUTUBE + "playlistItems")
+                .queryParam("part", "snippet")
+                .queryParam("maxResults", "50")
+                .queryParam("playlistId", "{list}");
+        if (pageToken != null && !pageToken.isBlank()) {
+            uri.queryParam("pageToken", "{page}");
+        }
+        return youtube(uri.encode().buildAndExpand(playlistId, pageToken == null ? "" : pageToken).toUri(),
+                accessToken, "uploads")
+                .map(DefaultGoogleApiClient::toPlaylistPage);
+    }
+
+    static VideosPage toPlaylistPage(Map<?, ?> body) {
+        List<Video> out = new ArrayList<>();
+        for (Map<?, ?> item : items(body)) {
+            Map<?, ?> snippet = map(item, "snippet");
+            String id = str(map(snippet, "resourceId"), "videoId");
+            if (id != null && !id.isBlank()) {
+                out.add(video(id, snippet));
+            }
+        }
+        return new VideosPage(out, str(body, "nextPageToken"));
+    }
+
     private Mono<Map<String, Object>> youtube(URI uri, String accessToken, String what) {
         return web.get().uri(uri)
                 .headers(h -> h.setBearerAuth(accessToken))

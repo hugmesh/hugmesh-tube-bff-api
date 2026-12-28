@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <!--
+      tube_imported_video: the videos a member brought in from their connected YouTube
+      account (hugmesh-generator#1669 item 2). Two kinds, in `source`:
+
+        - liked:  the videos they liked on YouTube (videos.list?myRating=like)
+        - upload: the videos they uploaded themselves (their channel's uploads playlist)
+
+      A row is a REFERENCE (video id, title, channel, thumbnail): no video file is copied.
+      Downloading stays the download queue's job, under the domain's tube policy.
+
+      ── Refresh ─────────────────────────────────────────────────────────────────
+      VideoImportService refreshes the rows when the member connects Google and when they
+      press Re-sync; there is no background job. Each refresh stamps every row it sees
+      with the same seen_at and then deletes that owner's rows of that source with an
+      older seen_at, so a video un-liked (or deleted) on YouTube leaves on the next refresh.
+      Disconnecting Google deletes all of the owner's rows.
+
+      ── Owner + domain ──────────────────────────────────────────────────────────
+      domain + user_subject are written by the service from the signed-in member (the same
+      owner as the tube_google_link the import used). domain has NO 'default' default, so
+      the 009 multi-brand re-stamp has nothing to do here.
+    -->
+
+    <changeSet id="012-tube-imported-video" author="hugmesh">
+        <comment>tube_imported_video: liked videos and own uploads imported from YouTube.</comment>
+        <createTable tableName="tube_imported_video">
+            <column name="id" type="varchar(64)" defaultValueComputed="(gen_random_uuid())::text">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="domain" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_subject" type="varchar(400)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- liked | upload -->
+            <column name="source" type="varchar(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="video_id" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title" type="varchar(1024)"/>
+            <column name="channel_id" type="varchar(255)"/>
+            <column name="channel_title" type="varchar(1024)"/>
+            <column name="thumbnail_url" type="varchar(2048)"/>
+            <!-- Where the video sits in YouTube's own order (0 = newest like / upload). -->
+            <column name="list_order" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="imported_at" type="timestamp with time zone" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="seen_at" type="timestamp with time zone" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="012-tube-imported-video-source-check" author="hugmesh">
+        <comment>CHECK: source is one of the two kinds the service writes.</comment>
+        <sql>
+            ALTER TABLE tube_imported_video
+                ADD CONSTRAINT ck_tube_imported_video_source
+                CHECK (source IN ('liked', 'upload'))
+        </sql>
+        <rollback>ALTER TABLE tube_imported_video DROP CONSTRAINT ck_tube_imported_video_source</rollback>
+    </changeSet>
+
+    <changeSet id="012-tube-imported-video-unique" author="hugmesh">
+        <comment>UNIQUE (domain, user_subject, source, video_id): a refresh updates a row in
+                 place (INSERT ... ON CONFLICT) instead of adding a second one.</comment>
+        <addUniqueConstraint tableName="tube_imported_video"
+                             columnNames="domain, user_subject, source, video_id"
+                             constraintName="uq_tube_imported_video"/>
+        <rollback>
+            <dropUniqueConstraint tableName="tube_imported_video"
+                                  constraintName="uq_tube_imported_video"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

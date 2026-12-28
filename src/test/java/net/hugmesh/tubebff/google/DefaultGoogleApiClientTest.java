@@ -57,6 +57,37 @@ class DefaultGoogleApiClientTest {
     }
 
     @Test
+    void myUploadsPlaylist_readsTheChannelsUploadsList() {
+        String id = answering(HttpStatus.OK, """
+                {"items":[{"contentDetails":{"relatedPlaylists":{"likes":"LL","uploads":"UUabc"}}}]}""")
+                .myUploadsPlaylist("token").block();
+        assertThat(asked.get().url().getPath()).endsWith("/channels");
+        assertThat(asked.get().url().getQuery()).contains("mine=true").contains("part=contentDetails");
+        assertThat(id).isEqualTo("UUabc");
+    }
+
+    @Test
+    void myUploadsPlaylist_noneWithoutAChannel() {
+        assertThat(answering(HttpStatus.OK, "{}").myUploadsPlaylist("t").blockOptional()).isEmpty();
+        assertThat(answering(HttpStatus.OK, "{\"items\":[{\"contentDetails\":{}}]}")
+                .myUploadsPlaylist("t").blockOptional()).isEmpty();
+    }
+
+    @Test
+    void listPlaylist_readsAPage_skipsGoneVideos_andPassesTheTokens() {
+        GoogleApiClient.VideosPage page = answering(HttpStatus.OK, """
+                {"nextPageToken":"N","items":[{"snippet":{"title":"Mine","channelId":"UCabc",
+                 "channelTitle":"Me","resourceId":{"videoId":"bbbbbbbbbbb"},
+                 "thumbnails":{"medium":{"url":"https://i/m.jpg"}}}},{"snippet":{"title":"Deleted video"}}]}""")
+                .listPlaylist("token", "UUabc", "a&b").block();
+        assertThat(asked.get().url().getRawQuery()).contains("playlistId=UUabc").contains("maxResults=50")
+                .contains("pageToken=a%26b");
+        assertThat(page.nextPageToken()).isEqualTo("N");
+        assertThat(page.items()).containsExactly(new GoogleApiClient.Video(
+                "bbbbbbbbbbb", "Mine", "UCabc", "Me", "https://i/m.jpg"));
+    }
+
+    @Test
     void refusals_sayWhatToDo() {
         assertThatThrownBy(() -> answering(HttpStatus.FORBIDDEN,
                 "{\"error\":{\"errors\":[{\"reason\":\"accessNotConfigured\"}]}}").listLiked("t", null).block())

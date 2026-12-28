@@ -20,6 +20,9 @@ import java.util.List;
  *   exchangeCode            | GoogleConnectService   | obtain refresh + access tokens
  *   refreshAccessToken      | SubscriptionsSyncService | mint short-lived access token
  *   listSubscriptions       | SubscriptionsSyncService | page YouTube subscriptions
+ *   listLiked               | VideoImportService     | page the member's liked videos
+ *   myUploadsPlaylist       | VideoImportService     | find the member's uploads playlist
+ *   listPlaylist            | VideoImportService     | page the member's own uploads
  *   revoke                  | GoogleConnectService   | best-effort revoke at Google
  * </pre>
  *
@@ -121,6 +124,23 @@ public interface GoogleApiClient {
      * @param pageToken   the page to read, or {@code null} for the first
      */
     Mono<VideosPage> listLiked(String accessToken, String pageToken);
+
+    /**
+     * The id of the member's own uploads playlist ({@code channels.list?mine=true}), or
+     * empty when the account has no YouTube channel.
+     *
+     * @param accessToken a fresh access token
+     */
+    Mono<String> myUploadsPlaylist(String accessToken);
+
+    /**
+     * One page of a playlist's videos, in the playlist's order.
+     *
+     * @param accessToken a fresh access token
+     * @param playlistId  the playlist to read
+     * @param pageToken   the page to read, or {@code null} for the first
+     */
+    Mono<VideosPage> listPlaylist(String accessToken, String playlistId, String pageToken);
 
     /** A YouTube video as shown in a list. */
     record Video(String videoId, String title, String channelId, String channelTitle, String thumbnailUrl) {}
